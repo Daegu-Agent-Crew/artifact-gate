@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "artifact-gate"
+version = "1.0.0"
+description = "제작물 전달 검수 게이트 — receipt.json v1.0 고정 스키마 (4칸 검사 + extensions 슬롯)"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+artifact-gate = "artifact_gate.cli:main"
+
+[tool.setuptools]
+packages = ["artifact_gate", "artifact_gate.checks"]

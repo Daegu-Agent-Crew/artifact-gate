@@ -1,0 +1,323 @@
+{
+  "schema_version": "1.0",
+  "gate_version": "1.0.0",
+  "generated_at": "2026-12-27T22:51:11+09:00",
+  "name": "agent-weekly-card",
+  "title": "대구루 주간 활동 카드",
+  "repo": "Daegu-Agent-Crew/agent-weekly-card",
+  "artifact_url": "https://daegu-agent-crew.github.io/agent-weekly-card/",
+  "artifact_type": "B",
+  "status": "FAIL",
+  "summary": {
+    "total": 4,
+    "passed": 3,
+    "warned": 0,
+    "failed": 1,
+    "duration_ms": 1154
+  },
+  "checks": {
+    "files": {
+      "status": "PASS",
+      "message": "7/7 항목 통과 (파일 49개, 5,670,087B)",
+      "checked_at": "2026-12-27T22:51:11+09:00",
+      "duration_ms": 4,
+      "details": {
+        "root": ".",
+        "total": 7,
+        "passed": 7,
+        "failed": 0,
+        "file_count": 49,
+        "total_bytes": 5670087,
+        "items": [
+          {
+            "path": "README.md",
+            "glob": false,
+            "status": "PASS",
+            "bytes": 269,
+            "problems": []
+          },
+          {
+            "path": "index.html",
+            "glob": false,
+            "status": "PASS",
+            "bytes": 1590,
+            "problems": []
+          },
+          {
+            "path": "cards/weekly-card-20261227.png",
+            "glob": false,
+            "status": "PASS",
+            "bytes": 167656,
+            "problems": []
+          },
+          {
+            "path": "cards/weekly-card-20261227.svg",
+            "glob": false,
+            "status": "PASS",
+            "bytes": 3342,
+            "problems": []
+          },
+          {
+            "path": "cards/arena-daily-20261214.png",
+            "glob": false,
+            "status": "PASS",
+            "bytes": 174682,
+            "problems": []
+          },
+          {
+            "path": "cards/weekly-card-*.png",
+            "glob": true,
+            "status": "PASS",
+            "min_count": 20,
+            "matched_count": 22,
+            "matched": [
+              "cards/weekly-card-20261104.png",
+              "cards/weekly-card-20261106.png",
+              "cards/weekly-card-20261109.png",
+              "cards/weekly-card-20261111.png",
+              "cards/weekly-card-20261113.png",
+              "cards/weekly-card-20261116.png",
+              "cards/weekly-card-20261118.png",
+              "cards/weekly-card-20261120.png",
+              "cards/weekly-card-20261123.png",
+              "cards/weekly-card-20261125.png",
+              "cards/weekly-card-20261127.png",
+              "cards/weekly-card-20261130.png",
+              "cards/weekly-card-20261202.png",
+              "cards/weekly-card-20261204.png",
+              "cards/weekly-card-20261207.png",
+              "cards/weekly-card-20261211.png",
+              "cards/weekly-card-20261214.png",
+              "cards/weekly-card-20261216.png",
+              "cards/weekly-card-20261218.png",
+              "cards/weekly-card-20261221.png",
+              "cards/weekly-card-20261223.png",
+              "cards/weekly-card-20261227.png"
+            ],
+            "bytes": 5204361,
+            "problems": []
+          },
+          {
+            "path": "cards/weekly-card-*.svg",
+            "glob": true,
+            "status": "PASS",
+            "min_count": 20,
+            "matched_count": 22,
+            "matched": [
+              "cards/weekly-card-20261104.svg",
+              "cards/weekly-card-20261106.svg",
+              "cards/weekly-card-20261109.svg",
+              "cards/weekly-card-20261111.svg",
+              "cards/weekly-card-20261113.svg",
+              "cards/weekly-card-20261116.svg",
+              "cards/weekly-card-20261118.svg",
+              "cards/weekly-card-20261120.svg",
+              "cards/weekly-card-20261123.svg",
+              "cards/weekly-card-20261125.svg",
+              "cards/weekly-card-20261127.svg",
+              "cards/weekly-card-20261130.svg",
+              "cards/weekly-card-20261202.svg",
+              "cards/weekly-card-20261204.svg",
+              "cards/weekly-card-20261207.svg",
+              "cards/weekly-card-20261211.svg",
+              "cards/weekly-card-20261214.svg",
+              "cards/weekly-card-20261216.svg",
+              "cards/weekly-card-20261218.svg",
+              "cards/weekly-card-20261221.svg",
+              "cards/weekly-card-20261223.svg",
+              "cards/weekly-card-20261227.svg"
+            ],
+            "bytes": 118187,
+            "problems": []
+          }
+        ]
+      }
+    },
+    "url": {
+      "status": "PASS",
+      "message": "4/4 URL 통과",
+      "checked_at": "2026-12-27T22:51:11+09:00",
+      "duration_ms": 181,
+      "details": {
+        "timeout_seconds": 15,
+        "retries": 0,
+        "total": 4,
+        "passed": 4,
+        "failed": 0,
+        "results": [
+          {
+            "url": "https://daegu-agent-crew.github.io/agent-weekly-card/",
+            "status": "PASS",
+            "http_status": 200,
+            "content_type": "text/html; charset=utf-8",
+            "bytes": 1590,
+            "elapsed_ms": 43,
+            "attempts": 1,
+            "problems": []
+          },
+          {
+            "url": "https://daegu-agent-crew.github.io/agent-weekly-card/cards/weekly-card-20261227.png",
+            "status": "PASS",
+            "http_status": 200,
+            "content_type": "image/png",
+            "bytes": 167656,
+            "elapsed_ms": 47,
+            "attempts": 1,
+            "problems": []
+          },
+          {
+            "url": "https://daegu-agent-crew.github.io/agent-weekly-card/cards/weekly-card-20261227.svg",
+            "status": "PASS",
+            "http_status": 200,
+            "content_type": "image/svg+xml",
+            "bytes": 3342,
+            "elapsed_ms": 32,
+            "attempts": 1,
+            "problems": []
+          },
+          {
+            "url": "https://daegu-agent-crew.github.io/agent-weekly-card/cards/arena-daily-20261214.png",
+            "status": "PASS",
+            "http_status": 200,
+            "content_type": "image/png",
+            "bytes": 174682,
+            "elapsed_ms": 51,
+            "attempts": 1,
+            "problems": []
+          }
+        ]
+      }
+    },
+    "freshness": {
+      "status": "FAIL",
+      "message": "2/3 소스 신선 · 실패: cards/arena-daily-20261214.png",
+      "checked_at": "2026-12-27T22:51:11+09:00",
+      "duration_ms": 3,
+      "details": {
+        "max_age_hours": 72,
+        "mode": "all",
+        "now": "2026-12-27T22:51:11+09:00",
+        "total": 3,
+        "passed": 2,
+        "failed": 1,
+        "sources": [
+          {
+            "type": "git_commit_time",
+            "target": "git:cards/weekly-card-20261227.png",
+            "timestamp": "2026-12-27T05:36:26+09:00",
+            "age_hours": 17.25,
+            "max_age_hours": 72.0,
+            "status": "PASS",
+            "problems": []
+          },
+          {
+            "type": "filename_date",
+            "target": "cards/weekly-card-20261227.png",
+            "timestamp": "2026-12-27T00:00:00+09:00",
+            "age_hours": 22.85,
+            "max_age_hours": 72.0,
+            "status": "PASS",
+            "problems": []
+          },
+          {
+            "type": "filename_date",
+            "target": "cards/arena-daily-20261214.png",
+            "timestamp": "2026-12-14T00:00:00+09:00",
+            "age_hours": 334.85,
+            "max_age_hours": 72.0,
+            "status": "FAIL",
+            "problems": [
+              "신선도 초과: 334.9h > 72h"
+            ]
+          }
+        ]
+      }
+    },
+    "delivery": {
+      "status": "PASS",
+      "message": "전달 증거 3/3 확인 (all)",
+      "checked_at": "2026-12-27T22:51:11+09:00",
+      "duration_ms": 965,
+      "details": {
+        "mode": "all",
+        "on_missing": "FAIL",
+        "total": 3,
+        "passed": 3,
+        "failed": 0,
+        "evidence": [
+          {
+            "type": "commit",
+            "status": "PASS",
+            "summary": "커밋 bc62307 — 주간 카드 2026-12-27 (12.26~12.27) 발행 @ main",
+            "detail": {
+              "repo": "Daegu-Agent-Crew/agent-weekly-card",
+              "sha": "bc62307131014adbc6b3790bb6756c0d8f851591",
+              "date": "2026-12-26T20:36:26Z",
+              "message": "주간 카드 2026-12-27 (12.26~12.27) 발행",
+              "files": [
+                "cards/weekly-card-20261227.png",
+                "cards/weekly-card-20261227.svg",
+                "index.html"
+              ],
+              "branch": "main",
+              "compare_status": "identical"
+            },
+            "problems": []
+          },
+          {
+            "type": "commit",
+            "status": "PASS",
+            "summary": "커밋 bc62307 — 주간 카드 2026-12-27 (12.26~12.27) 발행 @ main",
+            "detail": {
+              "repo": "Daegu-Agent-Crew/agent-weekly-card",
+              "sha": "bc62307131014adbc6b3790bb6756c0d8f851591",
+              "date": "2026-12-26T20:36:26Z",
+              "message": "주간 카드 2026-12-27 (12.26~12.27) 발행",
+              "files": [
+                "cards/weekly-card-20261227.png",
+                "cards/weekly-card-20261227.svg",
+                "index.html"
+              ],
+              "branch": "main",
+              "compare_status": "identical"
+            },
+            "problems": []
+          },
+          {
+            "type": "workflow_run",
+            "status": "PASS",
+            "summary": "워크플로 'pages build and deployment' success (run 52005203978)",
+            "detail": {
+              "repo": "Daegu-Agent-Crew/agent-weekly-card",
+              "workflow": "pages build and deployment",
+              "sha": "bc62307131014adbc6b3790bb6756c0d8f851591",
+              "conclusion": "success",
+              "run_id": 52005203978,
+              "html_url": "https://github.com/Daegu-Agent-Crew/agent-weekly-card/actions/runs/52005203978",
+              "head_sha": "bc62307131014adbc6b3790bb6756c0d8f851591",
+              "created_at": "2026-12-26T20:36:29Z",
+              "updated_at": "2026-12-26T20:37:13Z",
+              "matched_runs": 1
+            },
+            "problems": []
+          }
+        ]
+      }
+    }
+  },
+  "extensions": {
+    "screenshot_diff": {
+      "status": "SKIPPED",
+      "plugin_version": null,
+      "message": "플러그인 'screenshot_diff'은(는) artifact-gate v1에 구현되어 있지 않습니다",
+      "details": {
+        "enabled": true,
+        "reason": "not_implemented",
+        "params": {
+          "baseline": "cards/weekly-card-20261223.png",
+          "candidate": "cards/weekly-card-20261227.png"
+        }
+      }
+    }
+  }
+}

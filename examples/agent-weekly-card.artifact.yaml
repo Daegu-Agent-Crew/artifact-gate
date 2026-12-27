@@ -1,0 +1,103 @@
+# artifact-gate 검수 선언 — agent-weekly-card
+# 기준: 2026-12-27 실제 운영 저장소 main(bc62307) · GitHub Pages.
+# 실행 예 (agent-weekly-card 체크아웃 안에서):
+#   python3 -m artifact_gate check <path>/examples/agent-weekly-card.artifact.yaml \
+#       --root . --out samples/agent-weekly-card.receipt.json \
+#       --summary-md samples/agent-weekly-card.summary.md
+schema_version: "1.0"
+name: agent-weekly-card
+title: "대구루 주간 활동 카드"
+description: "대구 에이전트 크루 주간 활동 카드뉴스 — GitHub Pages 공개"
+repo: Daegu-Agent-Crew/agent-weekly-card
+artifact_type: B
+url: https://daegu-agent-crew.github.io/agent-weekly-card/
+
+checks:
+  files:
+    items:
+      - path: README.md
+        min_bytes: 100
+      - path: index.html
+        min_bytes: 500
+        must_contain: "</html>"
+      - path: cards/weekly-card-20261227.png
+        min_bytes: 50000
+      - path: cards/weekly-card-20261227.svg
+        min_bytes: 1000
+      - path: cards/arena-daily-20261214.png
+        min_bytes: 50000
+      # 지금까지 쌓인 주간 카드 시리즈(파일 수가 줄지 않는지)
+      - path: "cards/weekly-card-*.png"
+        glob: true
+        min_count: 20
+        min_bytes: 10000
+      - path: "cards/weekly-card-*.svg"
+        glob: true
+        min_count: 20
+        min_bytes: 500
+
+  url:
+    timeout_seconds: 15
+    urls:
+      - url: https://daegu-agent-crew.github.io/agent-weekly-card/
+        expect_status: 200
+        min_bytes: 500
+        content_type: text/html
+        must_contain: "cards/weekly-card-20261227.png"
+      - url: https://daegu-agent-crew.github.io/agent-weekly-card/cards/weekly-card-20261227.png
+        expect_status: 200
+        min_bytes: 50000
+        content_type: image/png
+      - url: https://daegu-agent-crew.github.io/agent-weekly-card/cards/weekly-card-20261227.svg
+        expect_status: 200
+        min_bytes: 1000
+        content_type: image/svg+xml
+      - url: https://daegu-agent-crew.github.io/agent-weekly-card/cards/arena-daily-20261214.png
+        expect_status: 200
+        min_bytes: 50000
+        content_type: image/png
+
+  freshness:
+    # 저장소 설명/페이지 표기: 주 3회(월·수·금) 발행 → 최대 공백을 72시간으로 본다.
+    max_age_hours: 72
+    mode: all
+    sources:
+      # 최신 주간 카드를 만든 커밋 시각 (체크아웃의 mtime은 클론 시각이라 쓰지 않는다)
+      - type: git_commit_time
+        path: cards/weekly-card-20261227.png
+      # 최신 주간 카드 파일명의 발행 날짜 (2026-12-27)
+      - type: filename_date
+        path: cards/weekly-card-20261227.png
+        timezone: "+09:00"
+      # index.html의 '🏟️ 아레나 데일리 카드' 섹션에 실린 최신 카드 (2026-12-14)
+      - type: filename_date
+        path: cards/arena-daily-20261214.png
+        timezone: "+09:00"
+
+  delivery:
+    mode: all
+    on_missing: FAIL
+    evidence:
+      - type: commit
+        repo: Daegu-Agent-Crew/agent-weekly-card
+        sha: bc62307131014adbc6b3790bb6756c0d8f851591
+        branch: main
+        path: cards/weekly-card-20261227.png
+      - type: commit
+        repo: Daegu-Agent-Crew/agent-weekly-card
+        sha: bc62307131014adbc6b3790bb6756c0d8f851591
+        branch: main
+        path: index.html
+      - type: workflow_run
+        repo: Daegu-Agent-Crew/agent-weekly-card
+        workflow: pages build and deployment
+        sha: bc62307131014adbc6b3790bb6756c0d8f851591
+        conclusion: success
+
+extensions:
+  # 아직 v1에 구현되지 않은 플러그인 — receipt에 SKIPPED로 기록되고 판정에는 영향 없다.
+  screenshot_diff:
+    enabled: true
+    params:
+      baseline: cards/weekly-card-20261223.png
+      candidate: cards/weekly-card-20261227.png

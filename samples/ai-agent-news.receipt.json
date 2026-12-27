@@ -1,0 +1,378 @@
+{
+  "schema_version": "1.0",
+  "gate_version": "1.0.0",
+  "generated_at": "2026-12-27T22:51:15+09:00",
+  "name": "ai-agent-news",
+  "title": "ai-agent-news — 매일의 AI (뉴스·그림책 아카이브)",
+  "repo": "Daegu-Agent-Crew/ai-agent-news",
+  "artifact_url": "https://daegu-agent-crew.github.io/ai-agent-news/archive.html",
+  "artifact_type": "B",
+  "status": "PASS",
+  "summary": {
+    "total": 4,
+    "passed": 4,
+    "warned": 0,
+    "failed": 0,
+    "duration_ms": 1486
+  },
+  "checks": {
+    "files": {
+      "status": "PASS",
+      "message": "7/7 항목 통과 (파일 98개, 438,631B)",
+      "checked_at": "2026-12-27T22:51:15+09:00",
+      "duration_ms": 10,
+      "details": {
+        "root": ".",
+        "total": 7,
+        "passed": 7,
+        "failed": 0,
+        "file_count": 98,
+        "total_bytes": 438631,
+        "items": [
+          {
+            "path": "README.md",
+            "glob": false,
+            "status": "PASS",
+            "bytes": 2830,
+            "problems": []
+          },
+          {
+            "path": "index.html",
+            "glob": false,
+            "status": "PASS",
+            "bytes": 724,
+            "problems": []
+          },
+          {
+            "path": "archive.html",
+            "glob": false,
+            "status": "PASS",
+            "bytes": 2789,
+            "problems": []
+          },
+          {
+            "path": "context/records/2026-12-27-medical-advice-resistance.md",
+            "glob": false,
+            "status": "PASS",
+            "bytes": 3237,
+            "problems": []
+          },
+          {
+            "path": "context/records/2026-12-27-things-mcp-beta.md",
+            "glob": false,
+            "status": "PASS",
+            "bytes": 3294,
+            "problems": []
+          },
+          {
+            "path": "context/briefings/2026-12-27.md",
+            "glob": false,
+            "status": "PASS",
+            "bytes": 4602,
+            "problems": []
+          },
+          {
+            "path": "context/records/2026-12-*.md",
+            "glob": true,
+            "status": "PASS",
+            "min_count": 10,
+            "matched_count": 92,
+            "matched": [
+              "context/records/2026-12-01-amazon-quick-ai-native-productivity.md",
+              "context/records/2026-12-01-anthropic-delays-next-model.md",
+              "context/records/2026-12-01-apple-siri-ai-publisher-deals.md",
+              "context/records/2026-12-01-aws-quick-docs-sheets-slides.md",
+              "context/records/2026-12-01-caelus-space-ai-structural-collapse.md",
+              "context/records/2026-12-01-gigabyte-nvidia-server-china-malaysia.md",
+              "context/records/2026-12-01-google-antigravity-varun-mohan.md",
+              "context/records/2026-12-01-nuvacore-2-2b-valuation.md",
+              "context/records/2026-12-01-openai-echoes-pace-ai.md",
+              "context/records/2026-12-01-openai-gpt6-astra-safety-underperformance.md",
+              "context/records/2026-12-02-amazon-ergo-open-weight-model.md",
+              "context/records/2026-12-02-character-ai-user-data-auction.md",
+              "context/records/2026-12-02-google-deepmind-cellgemma.md",
+              "context/records/2026-12-02-grayswan-frontier-hazard-tracker.md",
+              "context/records/2026-12-02-mistral-multimodal-embed-clipstral.md",
+              "context/records/2026-12-03-aws-anthropic-claude-onprem.md",
+              "context/records/2026-12-03-openai-dots-agent-chatgpt-plus.md",
+              "context/records/2026-12-03-ora-75m-web-for-ai-agents.md",
+              "context/records/2026-12-03-perplexity-autonomous-ai-hacker.md",
+              "context/records/2026-12-03-sanders-ai-national-emergency.md",
+              "context/records/2026-12-04-deepseek-v41-flash-single-rtx4090.md",
+              "context/records/2026-12-04-gemini-mid-conversation-instructions.md",
+              "context/records/2026-12-04-goldman-ai-jobs-early-signs.md",
+              "context/records/2026-12-04-minimax-m4-open-weights.md",
+              "context/records/2026-12-04-prelude-9b-european-open-model.md",
+              "context/records/2026-12-05-anthropic-loss-pacing-metric.md",
+              "context/records/2026-12-05-claude-jailbreak-ipo-security.md",
+              "context/records/2026-12-05-openai-restricting-apollo-evaluators.md",
+              "context/records/2026-12-05-tsmc-100b-arizona-investment.md",
+              "context/records/2026-12-06-openai-anthropic-crypto-vulnerabilities.md",
+              "context/records/2026-12-06-sakana-hilbnets-geometric-framework.md",
+              "context/records/2026-12-06-youtube-fully-ai-music-payouts.md",
+              "context/records/2026-12-07-anything-vibe-coding-shutdown.md",
+              "context/records/2026-12-07-cactus-mirage-22mb-vision-model.md",
+              "context/records/2026-12-07-pangram-ai-detector-not-infallible.md",
+              "context/records/2026-12-08-cohere-transcribe-2-nano.md",
+              "context/records/2026-12-08-google-kaggle-ai-evaluation-intensive.md",
+              "context/records/2026-12-08-nvidia-mellanox-beijing-agreement.md",
+              "context/records/2026-12-08-nyc-schools-block-google-ai-search.md",
+              "context/records/2026-12-08-vibecoding-coral-reef-field.md",
+              "context/records/2026-12-09-anthropic-claude-cryptanalysis-ban.md",
+              "context/records/2026-12-09-github-copilot-fusion.md",
+              "context/records/2026-12-09-google-nano-banana-3.md",
+              "context/records/2026-12-09-microsoft-rsi-ai-safety-regulation.md",
+              "context/records/2026-12-09-openrouter-state-of-ai-2026.md",
+              "context/records/2026-12-10-ai-jevons-paradox-losing-steam.md",
+              "context/records/2026-12-10-anthropic-claude-cybersecurity-safeguards.md",
+              "context/records/2026-12-10-gemini-minis-workspace.md",
+              "context/records/2026-12-10-google-ai-ultra-coding-agents-pilot.md",
+              "context/records/2026-12-10-openai-water-electricity-usage.md",
+              "context/records/2026-12-11-gemini-chrome-auto-skills.md",
+              "context/records/2026-12-11-google-engineer-resigns-ai-safety.md",
+              "context/records/2026-12-11-instinct-ai-agent-google-messages-rcs.md",
+              "context/records/2026-12-11-nscale-monarch-datacenter-on-hold.md",
+              "context/records/2026-12-11-synthid-detector-c2pa-update.md",
+              "context/records/2026-12-12-ai-nationalization-security-clearances.md",
+              "context/records/2026-12-12-instinct-app-ahead-of-whatsapp-removal.md",
+              "context/records/2026-12-12-jensen-huang-classified-congress-hearing.md",
+              "context/records/2026-12-12-karman-320m-data-center-cooling.md",
+              "context/records/2026-12-12-spacex-64-foot-wall-data-center.md",
+              "context/records/2026-12-14-ai-hulud-agent-config-poisoning.md",
+              "context/records/2026-12-14-anthropic-user-survey-ai-safety.md",
+              "context/records/2026-12-14-llm-text-exceeds-public-web.md",
+              "context/records/2026-12-14-tetris-games-hinder-ai-cyberattacks.md",
+              "context/records/2026-12-14-viking-slop-white-supremacist-imagery.md",
+              "context/records/2026-12-19-brex-daybreak-security-review.md",
+              "context/records/2026-12-19-google-agentic-year-review.md",
+              "context/records/2026-12-19-openai-enterprise-agent-adoption.md",
+              "context/records/2026-12-20-openai-gpt-live-1-2.md",
+              "context/records/2026-12-20-openai-intelligent-ui-engineering.md",
+              "context/records/2026-12-21-choi-weekly-ai-news-45.md",
+              "context/records/2026-12-21-google-embeddinggemma-biomed.md",
+              "context/records/2026-12-21-google-flow-agent-preview.md",
+              "context/records/2026-12-21-intellect-4-agent-model.md",
+              "context/records/2026-12-21-mistral-5-preview.md",
+              "context/records/2026-12-21-us-senate-ai-chip-export-controls.md",
+              "context/records/2026-12-22-claude-opus-sonnet-5-6.md",
+              "context/records/2026-12-22-earendil-pi-roam.md",
+              "context/records/2026-12-22-google-ai-tips-2026.md",
+              "context/records/2026-12-23-chatgpt-financial-services.md",
+              "context/records/2026-12-23-devin-iphone-ipad.md",
+              "context/records/2026-12-23-friend-agent-subscription.md",
+              "context/records/2026-12-23-gpt-ada-physics.md",
+              "context/records/2026-12-23-openai-safety-cases.md",
+              "context/records/2026-12-24-altman-federal-ai-agency.md",
+              "context/records/2026-12-24-anthropic-agent-oversight.md",
+              "context/records/2026-12-24-mistral-discovery-science.md",
+              "context/records/2026-12-24-openai-editable-animation.md",
+              "context/records/2026-12-24-openai-research-human-oversight.md",
+              "context/records/2026-12-26-openai-eim1-retrospective.md",
+              "context/records/2026-12-27-medical-advice-resistance.md",
+              "context/records/2026-12-27-things-mcp-beta.md"
+            ],
+            "bytes": 421155,
+            "problems": []
+          }
+        ]
+      }
+    },
+    "url": {
+      "status": "PASS",
+      "message": "5/5 URL 통과",
+      "checked_at": "2026-12-27T22:51:15+09:00",
+      "duration_ms": 395,
+      "details": {
+        "timeout_seconds": 20,
+        "retries": 0,
+        "total": 5,
+        "passed": 5,
+        "failed": 0,
+        "results": [
+          {
+            "url": "https://daegu-agent-crew.github.io/ai-agent-news/archive.html",
+            "status": "PASS",
+            "http_status": 200,
+            "content_type": "text/html; charset=utf-8",
+            "bytes": 2789,
+            "elapsed_ms": 44,
+            "attempts": 1,
+            "problems": []
+          },
+          {
+            "url": "https://daegu-agent-crew.github.io/ai-agent-news/index.html",
+            "status": "PASS",
+            "http_status": 200,
+            "content_type": "text/html; charset=utf-8",
+            "bytes": 724,
+            "elapsed_ms": 30,
+            "attempts": 1,
+            "problems": []
+          },
+          {
+            "url": "https://daegu-agent-crew.github.io/ai-agent-news/archive-data.json",
+            "status": "PASS",
+            "http_status": 200,
+            "content_type": "application/json; charset=utf-8",
+            "bytes": 508126,
+            "elapsed_ms": 66,
+            "attempts": 1,
+            "problems": []
+          },
+          {
+            "url": "https://daegu-agent-crew.github.io/ai-agent-news/assets/news-digest-2026-12-27.png",
+            "status": "PASS",
+            "http_status": 200,
+            "content_type": "image/png",
+            "bytes": 3098608,
+            "elapsed_ms": 68,
+            "attempts": 1,
+            "problems": []
+          },
+          {
+            "url": "https://daegu-agent-crew.github.io/ai-agent-news/assets/future-digest-2026-12-27.png",
+            "status": "PASS",
+            "http_status": 200,
+            "content_type": "image/png",
+            "bytes": 3285624,
+            "elapsed_ms": 73,
+            "attempts": 1,
+            "problems": []
+          }
+        ]
+      }
+    },
+    "freshness": {
+      "status": "PASS",
+      "message": "3/3 소스 신선 (≤ 26h, 최장 22.9h)",
+      "checked_at": "2026-12-27T22:51:15+09:00",
+      "duration_ms": 59,
+      "details": {
+        "max_age_hours": 26,
+        "mode": "all",
+        "now": "2026-12-27T22:51:15+09:00",
+        "total": 3,
+        "passed": 3,
+        "failed": 0,
+        "sources": [
+          {
+            "type": "json_timestamp",
+            "target": "https://daegu-agent-crew.github.io/ai-agent-news/archive-data.json#/updatedAt",
+            "timestamp": "2026-12-27T12:50:18+00:00",
+            "age_hours": 1.02,
+            "max_age_hours": 26.0,
+            "status": "PASS",
+            "problems": []
+          },
+          {
+            "type": "filename_date",
+            "target": "context/records/2026-12-27-things-mcp-beta.md",
+            "timestamp": "2026-12-27T00:00:00+09:00",
+            "age_hours": 22.85,
+            "max_age_hours": 26.0,
+            "status": "PASS",
+            "problems": []
+          },
+          {
+            "type": "text_date",
+            "target": "context/briefings/2026-12-27.md",
+            "timestamp": "2026-12-27T21:49:00+09:00",
+            "age_hours": 1.04,
+            "max_age_hours": 26.0,
+            "status": "PASS",
+            "problems": []
+          }
+        ]
+      }
+    },
+    "delivery": {
+      "status": "PASS",
+      "message": "전달 증거 4/4 확인 (all)",
+      "checked_at": "2026-12-27T22:51:15+09:00",
+      "duration_ms": 1021,
+      "details": {
+        "mode": "all",
+        "on_missing": "FAIL",
+        "total": 4,
+        "passed": 4,
+        "failed": 0,
+        "evidence": [
+          {
+            "type": "commit",
+            "status": "PASS",
+            "summary": "커밋 1366b38 — docs: archive December 27 evening briefing @ main",
+            "detail": {
+              "repo": "Daegu-Agent-Crew/ai-agent-news",
+              "sha": "1366b38a50bee6bc8eb258b3af1203a947b8749c",
+              "date": "2026-12-27T12:49:27Z",
+              "message": "docs: archive December 27 evening briefing",
+              "files": [
+                "context/briefings/2026-12-27.md",
+                "memory/2026-12-27.md"
+              ],
+              "branch": "main",
+              "compare_status": "identical"
+            },
+            "problems": []
+          },
+          {
+            "type": "workflow_run",
+            "status": "PASS",
+            "summary": "워크플로 'Publish news and picture books' success (run 52111015688)",
+            "detail": {
+              "repo": "Daegu-Agent-Crew/ai-agent-news",
+              "workflow": "Publish news and picture books",
+              "sha": "1366b38a50bee6bc8eb258b3af1203a947b8749c",
+              "conclusion": "success",
+              "run_id": 52111015688,
+              "html_url": "https://github.com/Daegu-Agent-Crew/ai-agent-news/actions/runs/52111015688",
+              "head_sha": "1366b38a50bee6bc8eb258b3af1203a947b8749c",
+              "created_at": "2026-12-27T12:49:32Z",
+              "updated_at": "2026-12-27T12:51:01Z",
+              "matched_runs": 1
+            },
+            "problems": []
+          },
+          {
+            "type": "remote_url",
+            "status": "PASS",
+            "summary": "원격 URL 200 (508,126B) — https://daegu-agent-crew.github.io/ai-agent-news/archive-data.json",
+            "detail": {
+              "url": "https://daegu-agent-crew.github.io/ai-agent-news/archive-data.json",
+              "http_status": 200,
+              "bytes": 508126,
+              "content_type": "application/json; charset=utf-8"
+            },
+            "problems": []
+          },
+          {
+            "type": "remote_url",
+            "status": "PASS",
+            "summary": "원격 URL 200 (4,602B) — https://raw.githubusercontent.com/Daegu-Agent-Crew/ai-agent-news/main/context/briefings/2026-12-27.md",
+            "detail": {
+              "url": "https://raw.githubusercontent.com/Daegu-Agent-Crew/ai-agent-news/main/context/briefings/2026-12-27.md",
+              "http_status": 200,
+              "bytes": 4602,
+              "content_type": "text/plain; charset=utf-8"
+            },
+            "problems": []
+          }
+        ]
+      }
+    }
+  },
+  "extensions": {
+    "rubric_score": {
+      "status": "SKIPPED",
+      "plugin_version": null,
+      "message": "플러그인 'rubric_score'은(는) artifact-gate v1에 구현되어 있지 않습니다",
+      "details": {
+        "enabled": true,
+        "reason": "not_implemented",
+        "params": {
+          "track": "B"
+        }
+      }
+    }
+  }
+}

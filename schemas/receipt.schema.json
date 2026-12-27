@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Daegu-Agent-Crew/artifact-gate/schemas/receipt.schema.json",
+  "title": "artifact-gate receipt v1.0 (고정 스키마)",
+  "description": "artifact-gate가 만드는 receipt.json v1.0 고정 스키마. schema_version은 \"1.0\"으로 고정되고, status는 PASS|FAIL|WARN, checks에는 필수 4칸(files·url·freshness·delivery)이 모두 들어가며, extensions 객체 슬롯에 플러그인 결과(screenshot_diff·character_sheet·rubric_score·delivery_webhook 등)를 스키마 변경 없이 끼워 넣는다. 최상위 status는 4칸만으로 계산하며 extensions는 v1에서 영향을 주지 않는다.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "gate_version",
+    "generated_at",
+    "name",
+    "status",
+    "summary",
+    "checks",
+    "extensions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "receipt 스키마 버전. \"1.0\" 고정."
+    },
+    "gate_version": {"type": "string", "minLength": 1},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "name": {"type": "string", "minLength": 1},
+    "title": {"type": ["string", "null"]},
+    "repo": {"type": ["string", "null"]},
+    "artifact_url": {"type": ["string", "null"]},
+    "artifact_type": {"enum": ["A", "B", "C", "D", null]},
+    "status": {"enum": ["PASS", "FAIL", "WARN"], "description": "4칸 중 가장 나쁜 판정(PASS < WARN < FAIL)."},
+    "summary": {
+      "type": "object",
+      "required": ["total", "passed", "warned", "failed", "duration_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "total": {"const": 4},
+        "passed": {"type": "integer", "minimum": 0, "maximum": 4},
+        "warned": {"type": "integer", "minimum": 0, "maximum": 4},
+        "failed": {"type": "integer", "minimum": 0, "maximum": 4},
+        "duration_ms": {"type": "integer", "minimum": 0}
+      }
+    },
+    "checks": {
+      "type": "object",
+      "required": ["files", "url", "freshness", "delivery"],
+      "additionalProperties": false,
+      "properties": {
+        "files": {"$ref": "#/$defs/checkResult"},
+        "url": {"$ref": "#/$defs/checkResult"},
+        "freshness": {"$ref": "#/$defs/checkResult"},
+        "delivery": {"$ref": "#/$defs/checkResult"}
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "description": "확장 슬롯. 키는 플러그인 이름(자유), 값은 extensionResult. 스키마 변경 없이 새 플러그인 결과를 추가한다.",
+      "additionalProperties": {"$ref": "#/$defs/extensionResult"}
+    }
+  },
+  "$defs": {
+    "checkResult": {
+      "type": "object",
+      "required": ["status", "message", "details"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["PASS", "FAIL", "WARN"]},
+        "message": {"type": "string"},
+        "checked_at": {"type": "string", "format": "date-time"},
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "details": {"type": "object"}
+      }
+    },
+    "extensionResult": {
+      "type": "object",
+      "required": ["status", "message", "details"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["PASS", "FAIL", "WARN", "SKIPPED"]},
+        "plugin_version": {"type": ["string", "null"]},
+        "message": {"type": "string"},
+        "details": {"type": "object"}
+      }
+    }
+  }
+}
