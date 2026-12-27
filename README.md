@@ -136,6 +136,34 @@ def rubric_score(ctx):
 - `agent-weekly-card`의 2026-12-27 카드 SVG 본문이 `성과 근거 확인 불가 / 기간 기록 없음`(일일 노트 부재)으로 발행돼 있습니다.
 - `ai-agent-news`의 메인 SPA(`/`)는 724B 셸이고, 알려진 대로 PAT 없이 열면 0건으로 보이는 결함은 정적 HTTP 검사 밖입니다.
 
+## GitHub Actions에서 쓰기 (재사용 워크플로)
+
+이 저장소는 `workflow_call` 재사용 워크플로 [`.github/workflows/artifact-gate.yml`](.github/workflows/artifact-gate.yml)을 제공합니다. 공개 저장소라 호출 저장소에 별도 토큰·시크릿이 필요 없습니다(호출 저장소의 `contents: read` 최소 권한 토큰만 API 조회에 씁니다).
+
+호출 저장소의 `.github/workflows/artifact-gate.yml`:
+
+```yaml
+name: artifact-gate
+on: [pull_request, push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  gate:
+    uses: Daegu-Agent-Crew/artifact-gate/.github/workflows/artifact-gate.yml@main
+    with:
+      artifact_path: artifact.yaml   # 기본값 artifact.yaml
+      upload_artifact: true          # 기본값 true
+```
+
+- 입력
+  - `artifact_path`(기본 `artifact.yaml`) — 호출 저장소 루트 기준 선언 파일 경로
+  - `upload_artifact`(기본 `true`) — `receipt.json`·`summary.md`를 `artifact-gate-receipt` 아티팩트로 업로드(14일 보관)
+  - `fetch_depth`(기본 `0`) — `freshness.git_commit_time` 소스가 과거 커밋을 읽으려면 전체 이력이 필요합니다. 큰 저장소는 `1`로 줄이세요.
+  - `sparse_checkout`(기본 빈 값) — 줄바꿈 구분 디렉터리 목록(cone 모드, 루트 파일은 항상 포함). 비우면 전체 체크아웃.
+- 동작: 호출 저장소 + 이 저장소(공개, 토큰 불필요)를 체크아웃 → `python3 -m artifact_gate check "$artifact_path" --root . --out receipt.json --summary-md summary.md` → `summary.md`를 GitHub Step Summary에 출력 → `receipt.json`·`summary.md` 업로드 → 종료 코드로 PASS(0)/FAIL(1) 판정.
+- 자체 CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)이 `push`(main)·`pull_request`에서 Python 3.11·3.12로 `python3 -m unittest discover -s tests -t . -v`를 실행합니다.
+- 참고: 선언(`artifact.yaml`)이 특정 날짜·커밋 sha를 고정 참조하면 그 값이 낡을 때 정직하게 FAIL합니다. 날짜·최신 커밋은 템플릿/자동 갱신으로 채우는 것이 다음 단계입니다.
+
 ## 테스트
 
 ```bash
@@ -160,9 +188,10 @@ docs/schema-v1.md       스키마·플러그인 계약 문서
 examples/               실제 제작물 2종 선언 + 재현 안내
 samples/                시범 검수에서 실제 생성된 영수증·요약
 tests/                  unittest 78건 + 경량 JSON Schema 검증기
+.github/workflows/      ci.yml(자체 테스트 CI) · artifact-gate.yml(workflow_call 재사용 워크플로)
 ```
 
 ## 이번 1판의 범위 밖
 
-- 다른 저장소의 `.github` 워크플로 변경·자동 실행 등록은 하지 않았습니다 (수동 CLI 실행만).
-- 대상 제작물 저장소는 읽기 전용으로만 다뤘습니다.
+- 선언(`artifact.yaml`)의 날짜·커밋 sha 자동 갱신(템플릿화)은 아직 넣지 않았습니다.
+- `extensions` 플러그인(`rubric_score`·`screenshot_diff` 등)은 슬롯·계약만 있고 구현체는 아직 없습니다.
