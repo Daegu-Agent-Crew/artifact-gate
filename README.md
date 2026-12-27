@@ -4,6 +4,7 @@
 외부 의존성 없이 Python 3 표준 라이브러리만으로 돌아갑니다 (`python3 -m artifact_gate`).
 
 - 정식 1판(고정 규격): `schema_version: "1.0"` · 필수 4칸(`files` · `url` · `freshness` · `delivery`) + `extensions` 확장 슬롯
+- v1.1.0: **날짜·커밋 SHA 하드코딩 없이 '지금 최신'을 자동 선택**(glob + `pick: latest`, `{{latest:...}}` 자리표시자, 최신 커밋 자동 확인) — 기존 고정 경로/SHA 선언은 그대로 동작합니다.
 - 종료 코드: `PASS` → `0`, `FAIL` → `1` (CI 차단용), 입력 오류 → `2` (`WARN`은 0)
 - 스키마: [`schemas/artifact.schema.json`](schemas/artifact.schema.json) · [`schemas/receipt.schema.json`](schemas/receipt.schema.json) · 상세 문서 [`docs/schema-v1.md`](docs/schema-v1.md)
 
@@ -30,13 +31,34 @@ python3 -m artifact_gate check examples/agent-weekly-card.artifact.yaml \
 
 | 칸 | 무엇을 보나 | 실패 예 |
 |---|---|---|
-| `files` | 지정 경로(또는 `glob`) 존재 · **0바이트 아님** · `min_bytes`/`max_bytes` · `min_count` · `must_contain` · `sha256` | 파일 없음, 빈 파일, 개수 부족 |
-| `url` | **실제 HTTP GET** 상태 코드(`expect_status`, 기본 200) · 빈 본문 · **소프트 404**(제목/본문의 `404`·`Not Found`·`찾을 수 없음` 등) · `content_type` · `must_contain` · `must_not_contain` · **타임아웃** | 404, 200이지만 오류 페이지, 시간 초과 |
-| `freshness` | `file_mtime` · `filename_date` · `text_date`(내부 날짜 필드) · `json_timestamp`(로컬/URL + JSON 포인터) · `git_commit_time` 중 선언 소스가 `max_age_hours` 이내인지 (`mode: all` 기본 / `newest`) | 최신 카드 334.9h > 72h, 미래 시각 |
-| `delivery` | 실제 최종 전달 흔적: `commit`(커밋 존재 + 브랜치 포함 + 파일/메시지) · `pr`(머지 여부) · `workflow_run`(워크플로 성공 실행) · `log_file` · `manifest`(JSON 포인터) · `remote_url` | 미머지 PR, 배포 워크플로 실패, 증거 없음 |
+| `files` | 지정 경로(또는 `glob`) 존재 · **0바이트 아님** · `min_bytes`/`max_bytes` · `min_count` · `must_contain` · `sha256` · glob `pick: latest`(최신 하나만 검사) | 파일 없음, 빈 파일, 개수 부족 |
+| `url` | **실제 HTTP GET** 상태 코드(`expect_status`, 기본 200) · 빈 본문 · **소프트 404**(제목/본문의 `404`·`Not Found`·`찾을 수 없음` 등) · `content_type` · `must_contain` · `must_not_contain` · **타임아웃** · `retry_delay_seconds`/`retry_on_status`/`retry_on_mismatch`(배포 반영 대기 재시도) | 404, 200이지만 오류 페이지, 시간 초과 |
+| `freshness` | `file_mtime` · `filename_date` · `text_date`(내부 날짜 필드) · `json_timestamp`(로컬/URL + JSON 포인터) · `git_commit_time` · `github_commit_time`(API, shallow 체크아웃용) 중 선언 소스가 `max_age_hours` 이내인지 (`mode: all` 기본 / `newest`). 소스에 `glob: true`+`pick: latest`를 쓰면 **패턴과 일치하는 가장 최신 파일을 자동 선택** | 최신 카드 334.9h > 72h, 미래 시각 |
+| `delivery` | 실제 최종 전달 흔적: `commit`(커밋 존재 + 브랜치 포함 + 파일/메시지, **sha 생략/`HEAD`면 branch의 최신 커밋 자동 선택**, `path`는 glob 가능) · `pr`(머지 여부) · `workflow_run`(워크플로 성공 실행, `branch` 필터·`sha: HEAD`) · `log_file` · `manifest`(JSON 포인터) · `remote_url` | 미머지 PR, 배포 워크플로 실패, 증거 없음 |
 
 - 최상위 `status` = 4칸 중 가장 나쁜 값(`PASS < WARN < FAIL`). `delivery.on_missing: WARN`이면 증거가 없을 때 `WARN`(종료 코드 0)이 됩니다.
 - 소프트 404 오탐 방지: 가시 텍스트가 2000자를 넘는 긴 문서는 제목·문서 첫머리만 검사하고, `1404`·`4040` 같은 숫자 일부, `image/svg+xml`·이미지 본문, 가시 텍스트가 없는 SPA 셸은 오류로 보지 않습니다.
+
+## 날짜·커밋 SHA 없이 — 동적 선택 (v1.1.0)
+
+날짜(`2026-12-27`)나 커밋 SHA를 선언에 박지 않고, 검수 시점의 기준 루트에서 '지금 최신'을 해석합니다.
+
+| 방법 | 쓰는 곳 | 예 |
+|---|---|---|
+| `glob: true` + `pick: latest` | `files.items`, `freshness.sources` | `{path: "cards/weekly-card-*.png", glob: true, pick: latest, min_bytes: 50000}` — 일치 파일 중 최신 하나만 검사 |
+| `by: name \| mtime \| git_commit_time` | 위와 함께 (기본 `name`) | 파일명 자연 정렬(날짜가 박힌 이름에 적합) · 수정 시각 · 마지막 커밋 시각 |
+| `{{latest:GLOB}}` | 문자열 값 어디에나 (YAML은 따옴표) | `must_contain: "{{latest:cards/weekly-card-*.png}}"` → 최신 파일의 상대 경로 |
+| `{{latest_date:GLOB}}` | 위와 같음 | `"date": "{{latest_date:context/records/2026-*.md}}"` → 최신 파일 이름의 `YYYY-MM-DD` |
+| `commit` 증거 `sha` 생략 / `HEAD` / `latest` | `delivery.evidence` | `{type: commit, repo: o/r, branch: main, path: "cards/weekly-card-*.png"}` → 그 경로(glob)를 바꾼 main 최신 커밋 |
+| `workflow_run` `branch` / `sha: HEAD` | `delivery.evidence` | `{type: workflow_run, repo: o/r, workflow: "pages build and deployment", branch: main}` |
+| `github_commit_time` | `freshness.sources` | `{type: github_commit_time, repo: o/r, branch: main, path: "context/records/2026-*.md", glob: true, pick: latest}` — shallow 체크아웃에서도 커밋 시각을 GitHub API로 확인 |
+| `retry_delay_seconds` · `retry_on_status` · `retry_on_mismatch` | `checks.url` | 같은 push가 띄운 Pages 배포(~50–70초)를 기다리도록 404·본문 불일치를 재시도 |
+
+**재현용 기록**: 실제로 선택된 값은 `receipt.json`의 각 칸 `details`에 남습니다.
+- `details.dynamic` — 자리표시자 → 해석값 맵 (예: `{"{{latest:cards/weekly-card-*.png}}": "cards/weekly-card-20261227.png"}`)
+- `details.resolved` — `[{"source": "freshness.sources[0]", "pattern": "...", "resolved_path": "...", "resolved_commit": "<full sha>"}]` 선택된 파일 경로·커밋 SHA(워크플로 실행이면 `run_id`)
+- `freshness.sources[]` 각 항목에도 `resolved_path` / `resolved_commit`, `files.items[]`의 `pick: latest` 항목에도 `resolved_path`가 들어갑니다.
+- 해석 실패(일치 파일 없음 등)는 그 칸이 `동적 값 해석 실패: …`으로 FAIL합니다(설정 오류가 아니라 검수 실패).
 
 ## 선언 파일 최소 예
 
@@ -162,16 +184,17 @@ jobs:
   - `sparse_checkout`(기본 빈 값) — 줄바꿈 구분 디렉터리 목록(cone 모드, 루트 파일은 항상 포함). 비우면 전체 체크아웃.
 - 동작: 호출 저장소 + 이 저장소(공개, 토큰 불필요)를 체크아웃 → `python3 -m artifact_gate check "$artifact_path" --root . --out receipt.json --summary-md summary.md` → `summary.md`를 GitHub Step Summary에 출력 → `receipt.json`·`summary.md` 업로드 → 종료 코드로 PASS(0)/FAIL(1) 판정.
 - 자체 CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)이 `push`(main)·`pull_request`에서 Python 3.11·3.12로 `python3 -m unittest discover -s tests -t . -v`를 실행합니다.
-- 참고: 선언(`artifact.yaml`)이 특정 날짜·커밋 sha를 고정 참조하면 그 값이 낡을 때 정직하게 FAIL합니다. 날짜·최신 커밋은 템플릿/자동 갱신으로 채우는 것이 다음 단계입니다.
+- 참조: 선언(`artifact.yaml`)에 날짜·커밋 sha를 고정하지 않고 위 동적 선택을 쓰면 발행기(카드·뉴스 수집)가 돌 때마다 선언을 고칠 필요가 없습니다. 다만 발행기가 실제로 돌지 않으면 신선도·전달 검사가 정직하게 FAIL합니다. 같은 push가 띄운 배포가 끝나기 전에 검수하면 `url`은 `retry_delay_seconds`·`retry_on_status`·`retry_on_mismatch`로 잠깐 기다립니다(기본값 0 = 재시도 안 함).
 
 ## 테스트
 
 ```bash
 python3 -m unittest discover -s tests -t . -v
-# Ran 78 tests ... OK (2026-12-27)
+# Ran 112 tests ... OK (2026-12-28)
 ```
 
 - 4칸 각각 통과/실패, 0바이트 파일, 소프트 404(제목·한국어·빈 본문·JSON 오류)와 오탐 방지(긴 문서·숫자·SPA 셸·SVG), 타임아웃·연결 거부, 신선도 초과·미래 시각, 전달 누락·미머지 PR·워크플로 실패, `extensions` 슬롯 호환성(미구현 SKIPPED·플러그인 실패/예외가 v1 판정 불변), receipt/artifact JSON Schema 적합성, 종료 코드 0/1/2를 검증합니다.
+- 동적 선택: `{{latest:...}}`/`{{latest_date:...}}` 해석·문법 검증, 최신 선택(`name`/`mtime`/`git_commit_time`), `files`·`freshness`의 `pick: latest`, 최신 커밋 자동 확인(`commit`/`workflow_run`)과 `details.resolved`의 `resolved_path`·`resolved_commit` 기록, `github_commit_time`, URL 재시도(`retry_on_status`/`retry_on_mismatch`)를 검증합니다.
 - 외부 네트워크 없이 로컬 목 HTTP 서버로만 돌아갑니다.
 
 ## 구조
@@ -182,16 +205,17 @@ artifact_gate/          CLI 패키지 (표준 라이브러리만)
   loader.py yamlmini.py 선언 로드·검증, 최소 YAML 서브셋 파서
   runner.py summary.py  receipt v1 조립, 텍스트/마크다운 요약
   extensions.py         확장 슬롯 실행 훅·레지스트리
+  dynamic.py            동적 선택({{latest:...}}·glob 최신 선택) 해석
   checks/               files.py · url.py · freshness.py · delivery.py
 schemas/                artifact.schema.json · receipt.schema.json
 docs/schema-v1.md       스키마·플러그인 계약 문서
-examples/               실제 제작물 2종 선언 + 재현 안내
-samples/                시범 검수에서 실제 생성된 영수증·요약
-tests/                  unittest 78건 + 경량 JSON Schema 검증기
+examples/               실제 제작물 2종 동적 선언 + 재현 안내
+samples/                v1.0 첫 시범 검수(2026-12-27) 영수증·요약
+tests/                  unittest 112건 + 경량 JSON Schema 검증기
 .github/workflows/      ci.yml(자체 테스트 CI) · artifact-gate.yml(workflow_call 재사용 워크플로)
 ```
 
 ## 이번 1판의 범위 밖
 
-- 선언(`artifact.yaml`)의 날짜·커밋 sha 자동 갱신(템플릿화)은 아직 넣지 않았습니다.
 - `extensions` 플러그인(`rubric_score`·`screenshot_diff` 등)은 슬롯·계약만 있고 구현체는 아직 없습니다.
+- 글로벌 `latest` 선택은 파일명·mtime·git 커밋 시각 기준입니다(시맨틱 버전 비교 등은 없음).

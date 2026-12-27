@@ -102,6 +102,90 @@ class TestLoaderValidation(unittest.TestCase):
         cfg["extensions"] = {"x": {"enabled": True, "params": []}}
         self.assertTrue(any("params" in e for e in validate_artifact_config(cfg)))
 
+    def test_dynamic_field_validation(self):
+        # pick/by는 glob: true에서만
+        cfg = base_config()
+        cfg["checks"]["files"]["items"] = [{"path": "cards/*.png", "pick": "latest"}]
+        self.assertTrue(any("glob: true 항목에만" in e for e in validate_artifact_config(cfg)))
+        cfg = base_config()
+        cfg["checks"]["files"]["items"] = [{"path": "cards/*.png", "glob": True, "pick": "newest"}]
+        self.assertTrue(any("pick" in e for e in validate_artifact_config(cfg)))
+        cfg = base_config()
+        cfg["checks"]["files"]["items"] = [{"path": "cards/*.png", "glob": True, "by": "size"}]
+        self.assertTrue(any(".by" in e for e in validate_artifact_config(cfg)))
+        cfg = base_config()
+        cfg["checks"]["files"]["items"] = [{"path": "cards/*.png", "glob": True, "pick": "latest", "by": "mtime"}]
+        self.assertEqual(validate_artifact_config(cfg), [])
+
+        # url retry 필드
+        cfg = base_config()
+        cfg["checks"]["url"]["retry_on_status"] = ["404"]
+        self.assertTrue(any("retry_on_status" in e for e in validate_artifact_config(cfg)))
+        cfg = base_config()
+        cfg["checks"]["url"]["retry_delay_seconds"] = -1
+        self.assertTrue(any("retry_delay_seconds" in e for e in validate_artifact_config(cfg)))
+        cfg = base_config()
+        cfg["checks"]["url"]["retries"] = 4
+        cfg["checks"]["url"]["retry_delay_seconds"] = 15
+        cfg["checks"]["url"]["retry_on_status"] = [404]
+        self.assertEqual(validate_artifact_config(cfg), [])
+
+        # freshness glob / github_commit_time
+        cfg = base_config()
+        cfg["checks"]["freshness"]["sources"] = [{"type": "filename_date", "path": "cards/*.png", "glob": True, "pick": "latest"}]
+        self.assertEqual(validate_artifact_config(cfg), [])
+        cfg = base_config()
+        cfg["checks"]["freshness"]["sources"] = [{"type": "filename_date", "path": "cards/*.png", "pick": "latest"}]
+        self.assertTrue(any("glob: true 항목에만" in e for e in validate_artifact_config(cfg)))
+        cfg = base_config()
+        cfg["checks"]["freshness"]["sources"] = [{"type": "github_commit_time", "repo": "o/r", "branch": "main", "path": "a/*.md", "glob": True}]
+        self.assertEqual(validate_artifact_config(cfg), [])
+        cfg = base_config()
+        cfg["checks"]["freshness"]["sources"] = [{"type": "github_commit_time", "path": "a.md"}]
+        self.assertTrue(any("repo" in e for e in validate_artifact_config(cfg)))
+        cfg = base_config()
+        cfg["checks"]["freshness"]["sources"] = [{"type": "github_commit_time", "repo": "o/r", "glob": True}]
+        self.assertTrue(any("glob: true에는 path" in e for e in validate_artifact_config(cfg)))
+        cfg = base_config()
+        cfg["checks"]["freshness"]["sources"] = [{"type": "json_timestamp", "url": "https://x/a.json", "glob": True, "path": "a.json"}]
+        self.assertTrue(any("url 소스에는 glob" in e for e in validate_artifact_config(cfg)))
+
+    def test_delivery_latest_validation(self):
+        cfg = base_config()
+        cfg["checks"]["delivery"]["evidence"] = [{"type": "commit", "repo": "o/r"}]
+        self.assertTrue(any("'sha' 또는 'branch'" in e for e in validate_artifact_config(cfg)))
+        cfg = base_config()
+        cfg["checks"]["delivery"]["evidence"] = [{"type": "commit", "repo": "o/r", "branch": "main", "path": "cards/*.png"}]
+        self.assertEqual(validate_artifact_config(cfg), [])
+        cfg = base_config()
+        cfg["checks"]["delivery"]["evidence"] = [{"type": "commit", "repo": "o/r", "sha": "HEAD", "branch": "main"}]
+        self.assertEqual(validate_artifact_config(cfg), [])
+        cfg = base_config()
+        cfg["checks"]["delivery"]["evidence"] = [{"type": "commit", "repo": "o/r", "sha": "latest", "branch": "main"}]
+        self.assertEqual(validate_artifact_config(cfg), [])
+        cfg = base_config()
+        cfg["checks"]["delivery"]["evidence"] = [{"type": "workflow_run", "repo": "o/r", "workflow": "ci", "branch": "main"}]
+        self.assertEqual(validate_artifact_config(cfg), [])
+        cfg = base_config()
+        cfg["checks"]["delivery"]["evidence"] = [{"type": "workflow_run", "repo": "o/r", "workflow": "ci", "sha": "HEAD", "branch": "main"}]
+        self.assertEqual(validate_artifact_config(cfg), [])
+        cfg = base_config()
+        cfg["checks"]["delivery"]["evidence"] = [{"type": "workflow_run", "repo": "o/r", "workflow": "ci", "sha": "zzzz"}]
+        self.assertTrue(any("HEAD/latest" in e for e in validate_artifact_config(cfg)))
+
+    def test_template_validation_errors(self):
+        cfg = base_config()
+        cfg["checks"]["files"]["items"][0]["must_contain"] = "{{latest:hello.txt}}"
+        self.assertEqual(validate_artifact_config(cfg), [])
+        bad = base_config()
+        bad["checks"]["files"]["items"][0]["must_contain"] = "{{bogus:hello.txt}}"
+        errors = validate_artifact_config(bad)
+        self.assertTrue(any("동적 자리표시자" in e for e in errors), errors)
+        bad2 = base_config()
+        bad2["checks"]["url"]["urls"][0]["must_contain"] = "{{latest:cards/*.png|nope}}"
+        errors2 = validate_artifact_config(bad2)
+        self.assertTrue(any("최신 기준" in e for e in errors2), errors2)
+
     def test_load_errors_are_input_errors(self):
         with temp_dir() as d:
             with self.assertRaises(InputError):

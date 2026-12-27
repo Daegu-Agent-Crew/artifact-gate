@@ -95,6 +95,44 @@ class TestFilesCheck(unittest.TestCase):
             res = run_files_check({"items": [{"path": "missing.png"}]}, root, ".")
             self.assertIn("0/1 항목 통과 · 실패: missing.png", res.message)
 
+    def test_glob_pick_latest_checks_only_latest_and_records_path(self):
+        with temp_dir() as root:
+            write_text(root / "cards" / "weekly-card-20261220.png", "x" * 5)  # 오래된 작은 파일
+            write_text(root / "cards" / "weekly-card-20261227.png", "x" * 60)
+            cfg = {"items": [{"path": "cards/weekly-card-*.png", "glob": True, "pick": "latest", "min_bytes": 50}]}
+            res = run_files_check(cfg, root, ".")
+            self.assertEqual(res.status, "PASS", res.details["items"])
+            item = res.details["items"][0]
+            self.assertEqual(item["resolved_path"], "cards/weekly-card-20261227.png")
+            self.assertEqual(item["pick"], "latest")
+            self.assertEqual(item["by"], "name")
+            self.assertEqual(item["matched_count"], 2)
+            self.assertEqual(item["matched"], ["cards/weekly-card-20261227.png"])
+            resolved = res.details["resolved"][0]
+            self.assertEqual(resolved["source"], "files.items[0]")
+            self.assertEqual(resolved["resolved_path"], "cards/weekly-card-20261227.png")
+            self.assertEqual(resolved["pattern"], "cards/weekly-card-*.png")
+
+            # 최신 파일이 너무 작으면 오래된 파일은 봐주지 않고 FAIL.
+            write_text(root / "cards" / "weekly-card-20261228.png", "x" * 10)
+            res2 = run_files_check(cfg, root, ".")
+            self.assertEqual(res2.status, "FAIL")
+            self.assertEqual(res2.details["items"][0]["resolved_path"], "cards/weekly-card-20261228.png")
+            self.assertTrue(any("최소 50B" in p for p in res2.details["items"][0]["problems"]))
+
+    def test_must_contain_template_value_from_runner(self):
+        # run_gate가 자리표시자를 먼저 해석해 must_contain에 실제 최신 파일명을 넣는다.
+        from artifact_gate.dynamic import resolve_dynamic
+
+        with temp_dir() as root:
+            write_text(root / "cards" / "weekly-card-20261227.png", "x" * 60)
+            write_text(root / "index.html", "<html>cards/weekly-card-20261227.png</html>")
+            cfg = {"items": [{"path": "index.html", "must_contain": ["</html>", "{{latest:cards/weekly-card-*.png}}"]}]}
+            resolved, res_map = resolve_dynamic(cfg, root)
+            res = run_files_check(resolved, root, ".")
+            self.assertEqual(res.status, "PASS")
+            self.assertEqual(res_map, {"{{latest:cards/weekly-card-*.png}}": "cards/weekly-card-20261227.png"})
+
 
 if __name__ == "__main__":
     unittest.main()

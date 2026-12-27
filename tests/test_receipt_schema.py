@@ -129,6 +129,98 @@ class TestSchemas(unittest.TestCase):
         broken3["extensions"]["x"] = {"enabled": True, "bogus": 1}
         self.assertTrue(schema_lite.validate(broken3, self.artifact_schema))
 
+    def test_dynamic_gate_records_resolved_paths_and_stays_v1_schema(self):
+        from tests.helpers import write_text
+
+        with temp_dir() as root:
+            write_text(root / "cards" / "weekly-card-20261220.png", "x" * 20)
+            write_text(root / "cards" / "weekly-card-20261227.png", "x" * 200)
+            write_text(root / "index.html", '<html><img src="cards/weekly-card-20261227.png"></html>')
+            write_text(root / "delivered.log", "delivered to pages\n")
+            with MockServer(
+                {
+                    "/ok": (
+                        200,
+                        {"Content-Type": "text/html"},
+                        "<html>cards/weekly-card-20261227.png hello</html>",
+                    )
+                }
+            ) as srv:
+                cfg = {
+                    "schema_version": "1.0",
+                    "name": "dynamic-demo",
+                    "repo": "o/r",
+                    "artifact_type": "B",
+                    "url": f"{srv.base_url}/ok",
+                    "checks": {
+                        "files": {
+                            "items": [
+                                {
+                                    "path": "index.html",
+                                    "min_bytes": 10,
+                                    "must_contain": ["</html>", "{{latest:cards/weekly-card-*.png}}"],
+                                },
+                                {"path": "cards/weekly-card-*.png", "glob": True, "pick": "latest", "min_bytes": 100},
+                            ]
+                        },
+                        "url": {
+                            "timeout_seconds": 5,
+                            "urls": [
+                                {
+                                    "url": f"{srv.base_url}/ok",
+                                    "content_type": "text/html",
+                                    "must_contain": "{{latest:cards/weekly-card-*.png}}",
+                                }
+                            ],
+                        },
+                        "freshness": {
+                            "max_age_hours": 72,
+                            "sources": [
+                                {"type": "filename_date", "path": "cards/weekly-card-*.png", "glob": True, "timezone": "+09:00"}
+                            ],
+                        },
+                        "delivery": {
+                            "evidence": [{"type": "log_file", "path": "delivered.log", "must_contain": "delivered"}]
+                        },
+                    },
+                }
+                receipt = run_gate(cfg, root, ".", FIXED_NOW)
+        self.assertEqual(receipt["status"], "PASS", receipt["checks"])
+        self.assertEqual(schema_lite.validate(receipt, self.receipt_schema), [])
+        self.assertEqual(receipt["schema_version"], "1.0")
+        files = receipt["checks"]["files"]["details"]
+        self.assertEqual(files["dynamic"], {"{{latest:cards/weekly-card-*.png}}": "cards/weekly-card-20261227.png"})
+        self.assertEqual(
+            files["resolved"],
+            [
+                {
+                    "source": "files.items[1]",
+                    "pattern": "cards/weekly-card-*.png",
+                    "by": "name",
+                    "resolved_path": "cards/weekly-card-20261227.png",
+                }
+            ],
+        )
+        url_det = receipt["checks"]["url"]["details"]
+        self.assertEqual(url_det["dynamic"], {"{{latest:cards/weekly-card-*.png}}": "cards/weekly-card-20261227.png"})
+        fresh_det = receipt["checks"]["freshness"]["details"]
+        self.assertEqual(fresh_det["resolved"][0]["resolved_path"], "cards/weekly-card-20261227.png")
+        self.assertEqual(fresh_det["sources"][0]["resolved_path"], "cards/weekly-card-20261227.png")
+
+    def test_dynamic_resolution_failure_marks_only_that_check_fail(self):
+        with temp_dir() as root:
+            prepare_passing_root(root)
+            with MockServer({"/ok": (200, {"Content-Type": "text/html"}, "<html>hello</html>")}) as srv:
+                cfg = make_full_config(srv.base_url)
+                cfg["checks"]["files"]["items"][0]["must_contain"] = "{{latest:cards/missing-*.png}}"
+                receipt = run_gate(cfg, root, ".", FIXED_NOW)
+        self.assertEqual(schema_lite.validate(receipt, self.receipt_schema), [])
+        self.assertEqual(receipt["checks"]["files"]["status"], "FAIL")
+        self.assertIn("동적 값 해석 실패", receipt["checks"]["files"]["message"])
+        self.assertIn("패턴과 일치하는 파일 없음", receipt["checks"]["files"]["message"])
+        self.assertEqual(receipt["checks"]["freshness"]["status"], "PASS")
+        self.assertEqual(receipt["checks"]["url"]["status"], "PASS")
+
 
 if __name__ == "__main__":
     unittest.main()

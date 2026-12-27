@@ -8,6 +8,7 @@ from pathlib import Path
 from .errors import InputError
 from .timeutil import parse_timezone
 from .yamlmini import YamlSubsetError, parse_yaml
+from .dynamic import VALID_BY, validate_templates
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -15,6 +16,30 @@ HTTP_RE = re.compile(r"^https?://\S+$")
 SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 CHECK_KEYS = ("files", "url", "freshness", "delivery")
+
+
+def _is_valid_sha_ref(value) -> bool:
+    """커밋 SHA(7~40자리 hex) 또는 최신 커밋 토큰(HEAD/latest)."""
+    if not isinstance(value, str):
+        return False
+    return bool(SHA_RE.match(value)) or value.strip().lower() in ("head", "latest")
+
+
+def _validate_glob_selector(obj: dict, p: str, err):
+    """glob/pick/by 공통 검사: glob: true일 때만 pick: latest·by를 쓸 수 있다."""
+    is_glob = obj.get("glob", False)
+    if "glob" in obj and not isinstance(is_glob, bool):
+        err(f"{p}.glob", "true/false여야 합니다")
+    if "pick" in obj:
+        if obj["pick"] != "latest":
+            err(f"{p}.pick", "'latest'만 지원합니다")
+        elif not is_glob:
+            err(f"{p}.pick", "glob: true 항목에만 쓸 수 있습니다")
+    if "by" in obj:
+        if obj["by"] not in VALID_BY:
+            err(f"{p}.by", f"{'|'.join(VALID_BY)} 중 하나여야 합니다")
+        elif not is_glob:
+            err(f"{p}.by", "glob: true 항목에만 쓸 수 있습니다")
 
 
 def _is_int(v) -> bool:
@@ -88,7 +113,7 @@ def _validate_files(c, err):
     if not isinstance(items, list) or not items:
         err("checks.files.items", "1개 이상의 항목 배열이어야 합니다")
         return
-    item_keys = {"path", "glob", "min_bytes", "max_bytes", "min_count", "must_contain", "sha256"}
+    item_keys = {"path", "glob", "pick", "by", "min_bytes", "max_bytes", "min_count", "must_contain", "sha256"}
     for i, item in enumerate(items):
         p = f"checks.files.items[{i}]"
         if not isinstance(item, dict):
@@ -99,6 +124,8 @@ def _validate_files(c, err):
             err(p, "'path'가 필요합니다")
         if "glob" in item and not isinstance(item["glob"], bool):
             err(f"{p}.glob", "true/false여야 합니다")
+        else:
+            _validate_glob_selector(item, p, err)
         if "min_bytes" in item and (not _is_int(item["min_bytes"]) or item["min_bytes"] < 0):
             err(f"{p}.min_bytes", "0 이상 정수여야 합니다")
         if "max_bytes" in item and (not _is_int(item["max_bytes"]) or item["max_bytes"] < 1):
@@ -126,11 +153,19 @@ def _validate_url(c, err):
     if not isinstance(c, dict):
         err("checks.url", "매핑이어야 합니다")
         return
-    _unknown_keys(c, {"urls", "timeout_seconds", "retries", "user_agent"}, "checks.url", err)
+    _unknown_keys(c, {"urls", "timeout_seconds", "retries", "retry_delay_seconds", "retry_on_status", "retry_on_mismatch", "user_agent"}, "checks.url", err)
     if "timeout_seconds" in c and (not _is_num(c["timeout_seconds"]) or c["timeout_seconds"] <= 0):
         err("checks.url.timeout_seconds", "0보다 큰 숫자여야 합니다")
     if "retries" in c and (not _is_int(c["retries"]) or c["retries"] < 0):
         err("checks.url.retries", "0 이상 정수여야 합니다")
+    if "retry_delay_seconds" in c and (not _is_num(c["retry_delay_seconds"]) or c["retry_delay_seconds"] < 0):
+        err("checks.url.retry_delay_seconds", "0 이상 숫자여야 합니다")
+    if "retry_on_status" in c:
+        ros = c["retry_on_status"]
+        if not isinstance(ros, list) or not ros or not all(_is_int(x) and 100 <= x <= 599 for x in ros):
+            err("checks.url.retry_on_status", "100~599 정수 목록이어야 합니다")
+    if "retry_on_mismatch" in c and not isinstance(c["retry_on_mismatch"], bool):
+        err("checks.url.retry_on_mismatch", "true/false여야 합니다")
     if "user_agent" in c and (not isinstance(c["user_agent"], str) or not c["user_agent"]):
         err("checks.url.user_agent", "비어 있지 않은 문자열이어야 합니다")
     urls = c.get("urls")
@@ -198,11 +233,12 @@ def _validate_freshness(c, err):
         err("checks.freshness.sources", "1개 이상의 소스 배열이어야 합니다")
         return
     allowed = {
-        "file_mtime": {"type", "path"},
-        "filename_date": {"type", "path", "timezone"},
-        "json_timestamp": {"type", "path", "url", "pointer", "timezone"},
-        "text_date": {"type", "path", "regex", "format", "timezone"},
-        "git_commit_time": {"type", "path"},
+        "file_mtime": {"type", "path", "glob", "pick", "by"},
+        "filename_date": {"type", "path", "timezone", "glob", "pick", "by"},
+        "json_timestamp": {"type", "path", "url", "pointer", "timezone", "glob", "pick", "by"},
+        "text_date": {"type", "path", "regex", "format", "timezone", "glob", "pick", "by"},
+        "git_commit_time": {"type", "path", "glob", "pick", "by"},
+        "github_commit_time": {"type", "repo", "path", "branch", "glob", "pick", "by"},
     }
     for i, src in enumerate(sources):
         p = f"checks.freshness.sources[{i}]"
@@ -211,7 +247,10 @@ def _validate_freshness(c, err):
             continue
         stype = src.get("type")
         if stype not in allowed:
-            err(f"{p}.type", "file_mtime|filename_date|json_timestamp|text_date|git_commit_time 중 하나여야 합니다")
+            err(
+                f"{p}.type",
+                "file_mtime|filename_date|json_timestamp|text_date|git_commit_time|github_commit_time 중 하나여야 합니다",
+            )
             continue
         _unknown_keys(src, allowed[stype], p, err)
         if stype in ("file_mtime", "filename_date", "text_date"):
@@ -226,12 +265,24 @@ def _validate_freshness(c, err):
                 err(f"{p}.path", "비어 있지 않은 문자열이어야 합니다")
             if has_url and (not isinstance(src.get("url"), str) or not HTTP_RE.match(src.get("url", ""))):
                 err(f"{p}.url", "http(s) URL이어야 합니다")
+            if has_url and any(k in src for k in ("glob", "pick", "by")):
+                err(p, "json_timestamp의 url 소스에는 glob/pick/by를 쓸 수 없습니다")
             if "pointer" in src and not isinstance(src["pointer"], str):
                 err(f"{p}.pointer", "문자열이어야 합니다")
             if "timezone" in src:
                 _validate_tz(src["timezone"], f"{p}.timezone", err)
         if stype == "filename_date" and "timezone" in src:
             _validate_tz(src["timezone"], f"{p}.timezone", err)
+        if stype == "github_commit_time":
+            if not isinstance(src.get("repo"), str) or not REPO_RE.match(src.get("repo", "")):
+                err(f"{p}.repo", "'owner/name' 형식이 필요합니다")
+            if "branch" in src and (not isinstance(src["branch"], str) or not src["branch"]):
+                err(f"{p}.branch", "비어 있지 않은 문자열이어야 합니다")
+            if "path" in src and (not isinstance(src["path"], str) or not src["path"]):
+                err(f"{p}.path", "비어 있지 않은 문자열이어야 합니다")
+            if src.get("glob") is True and not src.get("path"):
+                err(f"{p}.path", "glob: true에는 path(패턴)가 필요합니다")
+        _validate_glob_selector(src, p, err)
         if stype == "text_date":
             if not isinstance(src.get("regex"), str) or not src.get("regex"):
                 err(f"{p}.regex", "비어 있지 않은 정규식 문자열이 필요합니다")
@@ -267,7 +318,7 @@ def _validate_delivery(c, err):
         "log_file": {"type", "path", "must_contain", "regex"},
         "manifest": {"type", "path", "pointer", "equals"},
         "remote_url": {"type", "url", "must_contain", "min_bytes"},
-        "workflow_run": {"type", "repo", "workflow", "sha", "conclusion"},
+        "workflow_run": {"type", "repo", "workflow", "sha", "branch", "conclusion"},
     }
     for i, ev in enumerate(evidence):
         p = f"checks.delivery.evidence[{i}]"
@@ -286,8 +337,10 @@ def _validate_delivery(c, err):
             if not isinstance(ev.get("repo"), str) or not REPO_RE.match(ev.get("repo", "")):
                 err(f"{p}.repo", "'owner/name' 형식이 필요합니다")
         if etype == "commit":
-            if not isinstance(ev.get("sha"), str) or not SHA_RE.match(ev.get("sha", "")):
-                err(f"{p}.sha", "7~40자리 16진수 커밋 SHA가 필요합니다")
+            if "sha" not in ev and "branch" not in ev:
+                err(p, "'sha' 또는 'branch'가 필요합니다(생략 시 branch의 최신 커밋 자동 확인)")
+            if "sha" in ev and not _is_valid_sha_ref(ev.get("sha")):
+                err(f"{p}.sha", "7~40자리 16진수 커밋 SHA 또는 HEAD/latest가 필요합니다")
             if "branch" in ev and (not isinstance(ev["branch"], str) or not ev["branch"]):
                 err(f"{p}.branch", "비어 있지 않은 문자열이어야 합니다")
             if "path" in ev and (not isinstance(ev["path"], str) or not ev["path"]):
@@ -329,8 +382,10 @@ def _validate_delivery(c, err):
         elif etype == "workflow_run":
             if not isinstance(ev.get("workflow"), str) or not ev.get("workflow"):
                 err(f"{p}.workflow", "워크플로 이름이 필요합니다")
-            if "sha" in ev and (not isinstance(ev["sha"], str) or not SHA_RE.match(ev.get("sha", ""))):
-                err(f"{p}.sha", "7~40자리 16진수 커밋 SHA여야 합니다")
+            if "sha" in ev and not _is_valid_sha_ref(ev.get("sha")):
+                err(f"{p}.sha", "7~40자리 16진수 커밋 SHA 또는 HEAD/latest여야 합니다")
+            if "branch" in ev and (not isinstance(ev["branch"], str) or not ev["branch"]):
+                err(f"{p}.branch", "비어 있지 않은 문자열이어야 합니다")
             if "conclusion" in ev and (not isinstance(ev["conclusion"], str) or not ev["conclusion"]):
                 err(f"{p}.conclusion", "비어 있지 않은 문자열이어야 합니다")
 
@@ -412,6 +467,8 @@ def validate_artifact_config(config) -> list[str]:
             _validate_delivery(checks["delivery"], err)
     if "extensions" in config:
         _validate_extensions(config["extensions"], err)
+    for tpl_err in validate_templates(config):
+        err("동적 자리표시자", tpl_err)
     return errors
 
 

@@ -1,13 +1,16 @@
-# artifact-gate 검수 선언 — agent-weekly-card
-# 기준: 2026-12-27 실제 운영 저장소 main(bc62307) · GitHub Pages.
-# 실행 예 (agent-weekly-card 체크아웃 안에서):
-#   python3 -m artifact_gate check <path>/examples/agent-weekly-card.artifact.yaml \
-#       --root . --out samples/agent-weekly-card.receipt.json \
-#       --summary-md samples/agent-weekly-card.summary.md
+# artifact-gate 검수 선언 — agent-weekly-card (schema_version "1.0" 고정)
+# 날짜·커밋 SHA를 박지 않고, glob 패턴으로 '지금 최신' 주간 카드와 최신 커밋을 자동 선택한다.
+#   - {{latest:cards/weekly-card-*.png}}  → 최신 주간 카드 경로 (파일명 자연 정렬)
+#   - freshness glob + pick: latest       → 최신 주간 카드의 커밋 시각·파일명 날짜
+#   - delivery commit: sha 생략 + branch  → 그 경로를 마지막으로 바꾼 main 최신 커밋
+# 아레나 데일리 카드는 2026-12-14 발행을 마지막으로 중단된 아카이브라 파일 보존(glob)만 확인한다(신선도 제외).
+# 실행 예 (agent-weekly-card 체크아웃 안에서, artifact-gate 체크아웃 경로를 PYTHONPATH로):
+#   python3 -m artifact_gate check artifact.yaml --root . \
+#       --out receipt.json --summary-md summary.md
 schema_version: "1.0"
 name: agent-weekly-card
 title: "대구루 주간 활동 카드"
-description: "대구 에이전트 크루 주간 활동 카드뉴스 — GitHub Pages 공개"
+description: "대구 에이전트 크루 주간 활동 카드뉴스 — GitHub Pages 공개 (아레나 데일리 카드는 2026-12-14 이후 아카이브)"
 repo: Daegu-Agent-Crew/agent-weekly-card
 artifact_type: B
 url: https://daegu-agent-crew.github.io/agent-weekly-card/
@@ -19,13 +22,19 @@ checks:
         min_bytes: 100
       - path: index.html
         min_bytes: 500
-        must_contain: "</html>"
-      - path: cards/weekly-card-20261227.png
+        must_contain:
+          - "</html>"
+          - "{{latest:cards/weekly-card-*.png}}"   # 페이지가 최신 주간 카드를 실제로 걸고 있는지
+          - "아카이브"
+      # 최신 주간 카드 (glob 자동 선택)
+      - path: "cards/weekly-card-*.png"
+        glob: true
+        pick: latest
         min_bytes: 50000
-      - path: cards/weekly-card-20261227.svg
+      - path: "cards/weekly-card-*.svg"
+        glob: true
+        pick: latest
         min_bytes: 1000
-      - path: cards/arena-daily-20261214.png
-        min_bytes: 50000
       # 지금까지 쌓인 주간 카드 시리즈(파일 수가 줄지 않는지)
       - path: "cards/weekly-card-*.png"
         glob: true
@@ -35,63 +44,75 @@ checks:
         glob: true
         min_count: 20
         min_bytes: 500
+      # 아레나 데일리 아카이브 8장 보존 확인(신선도 검사는 하지 않음)
+      - path: "cards/arena-daily-*.png"
+        glob: true
+        min_count: 8
+        min_bytes: 10000
 
   url:
     timeout_seconds: 15
+    # 새 카드가 막 올라온 push에서는 Pages 배포(~50초)가 끝나기 전에 검수하므로
+    # 404와 본문 불일치를 잠깐 재시도해 배포 반영을 기다린다 (최대 5회 × 15초).
+    retries: 5
+    retry_delay_seconds: 15
+    retry_on_status: [404]
+    retry_on_mismatch: true
     urls:
       - url: https://daegu-agent-crew.github.io/agent-weekly-card/
         expect_status: 200
         min_bytes: 500
         content_type: text/html
-        must_contain: "cards/weekly-card-20261227.png"
-      - url: https://daegu-agent-crew.github.io/agent-weekly-card/cards/weekly-card-20261227.png
+        must_contain: "{{latest:cards/weekly-card-*.png}}"
+      - url: https://daegu-agent-crew.github.io/agent-weekly-card/{{latest:cards/weekly-card-*.png}}
         expect_status: 200
         min_bytes: 50000
         content_type: image/png
-      - url: https://daegu-agent-crew.github.io/agent-weekly-card/cards/weekly-card-20261227.svg
+      - url: https://daegu-agent-crew.github.io/agent-weekly-card/{{latest:cards/weekly-card-*.svg}}
         expect_status: 200
         min_bytes: 1000
         content_type: image/svg+xml
-      - url: https://daegu-agent-crew.github.io/agent-weekly-card/cards/arena-daily-20261214.png
+      - url: https://daegu-agent-crew.github.io/agent-weekly-card/{{latest:cards/arena-daily-*.png}}
         expect_status: 200
         min_bytes: 50000
         content_type: image/png
 
   freshness:
-    # 저장소 설명/페이지 표기: 주 3회(월·수·금) 발행 → 최대 공백을 72시간으로 본다.
+    # 주 3회(월·수·금) 발행 → 최대 공백을 72시간으로 본다.
     max_age_hours: 72
     mode: all
     sources:
-      # 최신 주간 카드를 만든 커밋 시각 (체크아웃의 mtime은 클론 시각이라 쓰지 않는다)
+      # 최신 주간 카드(glob 최신 선택)를 만든 커밋 시각 (체크아웃 mtime은 클론 시각이라 쓰지 않는다)
       - type: git_commit_time
-        path: cards/weekly-card-20261227.png
-      # 최신 주간 카드 파일명의 발행 날짜 (2026-12-27)
+        path: "cards/weekly-card-*.png"
+        glob: true
+        pick: latest
+      # 최신 주간 카드 파일명의 발행 날짜
       - type: filename_date
-        path: cards/weekly-card-20261227.png
-        timezone: "+09:00"
-      # index.html의 '🏟️ 아레나 데일리 카드' 섹션에 실린 최신 카드 (2026-12-14)
-      - type: filename_date
-        path: cards/arena-daily-20261214.png
+        path: "cards/weekly-card-*.png"
+        glob: true
+        pick: latest
         timezone: "+09:00"
 
   delivery:
     mode: all
     on_missing: FAIL
     evidence:
+      # 최신 주간 카드 파일을 마지막으로 바꾼 main 커밋
       - type: commit
         repo: Daegu-Agent-Crew/agent-weekly-card
-        sha: bc62307131014adbc6b3790bb6756c0d8f851591
         branch: main
-        path: cards/weekly-card-20261227.png
+        path: "cards/weekly-card-*.png"
+      # index.html을 마지막으로 바꾼 main 커밋
       - type: commit
         repo: Daegu-Agent-Crew/agent-weekly-card
-        sha: bc62307131014adbc6b3790bb6756c0d8f851591
         branch: main
         path: index.html
+      # main의 최신 성공 Pages 배포
       - type: workflow_run
         repo: Daegu-Agent-Crew/agent-weekly-card
         workflow: pages build and deployment
-        sha: bc62307131014adbc6b3790bb6756c0d8f851591
+        branch: main
         conclusion: success
 
 extensions:
@@ -99,5 +120,4 @@ extensions:
   screenshot_diff:
     enabled: true
     params:
-      baseline: cards/weekly-card-20261223.png
-      candidate: cards/weekly-card-20261227.png
+      track: B

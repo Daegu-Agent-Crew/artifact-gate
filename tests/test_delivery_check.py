@@ -8,6 +8,7 @@ from tests.helpers import FIXED_NOW, MockServer, temp_dir, write_text
 from artifact_gate.checks.delivery import run_delivery_check
 
 COMMIT_SHA = "bc62307131014adbc6b3790bb6756c0d8f851591"
+OTHER_SHA = "c" * 40
 REPO = "o/r"
 
 
@@ -21,6 +22,16 @@ def _github_routes():
         },
         "files": [{"filename": "cards/weekly-card-20261227.png"}, {"filename": "index.html"}],
     }
+    commit_other = {
+        "sha": OTHER_SHA,
+        "commit": {
+            "message": "docs: README 정리",
+            "committer": {"date": "2026-12-27T10:00:00Z"},
+            "author": {"date": "2026-12-27T10:00:00Z"},
+        },
+        "files": [{"filename": "README.md"}],
+    }
+    commit_list = [commit_other, commit_ok]
     runs_ok = {
         "total_count": 2,
         "workflow_runs": [
@@ -29,12 +40,34 @@ def _github_routes():
             {"id": 100, "name": "ci", "status": "completed", "conclusion": "success", "head_sha": COMMIT_SHA},
         ],
     }
+    runs_ok_other = {
+        "workflow_runs": [
+            {"id": 102, "name": "pages build and deployment", "status": "completed", "conclusion": "success", "head_sha": OTHER_SHA,
+             "html_url": "https://github.com/o/r/actions/runs/102", "created_at": "2026-12-27T10:00:03Z"}
+        ]
+    }
     runs_failed = {
         "workflow_runs": [
             {"id": 101, "name": "pages build and deployment", "status": "completed", "conclusion": "failure", "head_sha": COMMIT_SHA}
         ]
     }
     return {
+        f"/repos/{REPO}/commits": (200, {"Content-Type": "application/json"}, json.dumps(commit_list)),
+        f"/repos/{REPO}/commits?per_page=1&sha=main&path=index.html": (
+            200, {"Content-Type": "application/json"}, json.dumps([commit_ok])
+        ),
+        f"/repos/{REPO}/commits?per_page=1&sha=main&path=cards/weekly-card-20261227.png": (
+            200, {"Content-Type": "application/json"}, json.dumps([commit_ok])
+        ),
+        f"/repos/{REPO}/commits?per_page=1&sha=main": (
+            200, {"Content-Type": "application/json"}, json.dumps([commit_other])
+        ),
+        f"/repos/{REPO}/commits?per_page=100&sha=main": (
+            200, {"Content-Type": "application/json"}, json.dumps(commit_list)
+        ),
+        f"/repos/{REPO}/commits/{OTHER_SHA}": (
+            200, {"Content-Type": "application/json"}, json.dumps(commit_other)
+        ),
         f"/repos/{REPO}/commits/{COMMIT_SHA}": (200, {"Content-Type": "application/json"}, json.dumps(commit_ok)),
         f"/repos/{REPO}/commits/{'a' * 40}": (
             200,
@@ -52,6 +85,7 @@ def _github_routes():
             json.dumps({"message": "No commit found for SHA"}),
         ),
         f"/repos/{REPO}/compare/main...{COMMIT_SHA}": (200, {"Content-Type": "application/json"}, json.dumps({"status": "identical"})),
+        f"/repos/{REPO}/compare/main...{OTHER_SHA}": (200, {"Content-Type": "application/json"}, json.dumps({"status": "identical"})),
         f"/repos/{REPO}/compare/main...{'a' * 40}": (200, {"Content-Type": "application/json"}, json.dumps({"status": "ahead"})),
         f"/repos/{REPO}/pulls/7": (
             200,
@@ -69,6 +103,8 @@ def _github_routes():
             json.dumps([{"filename": "cards/weekly-card-20261227.png"}]),
         ),
         f"/repos/{REPO}/actions/runs": (200, {"Content-Type": "application/json"}, json.dumps(runs_ok)),
+        f"/repos/{REPO}/actions/runs?per_page=100&branch=main": (200, {"Content-Type": "application/json"}, json.dumps(runs_ok)),
+        f"/repos/{REPO}/actions/runs?per_page=100&head_sha={OTHER_SHA}&branch=main": (200, {"Content-Type": "application/json"}, json.dumps(runs_ok_other)),
         f"/repos/{REPO}/actions/runs-failed": (200, {"Content-Type": "application/json"}, json.dumps(runs_failed)),
         "/forbidden": (403, {"Content-Type": "application/json"}, json.dumps({"message": "Resource not accessible"})),
     }
@@ -227,6 +263,81 @@ class TestDeliveryCheck(unittest.TestCase):
         commit = self._run([{"type": "commit", "repo": "denied/repo", "sha": COMMIT_SHA}])
         self.assertEqual(commit.status, "FAIL")
         self.assertTrue(any("HTTP 403" in p for p in commit.details["evidence"][0]["problems"]))
+
+    def test_commit_latest_by_branch_and_path_resolves_commit(self):
+        ev = {"type": "commit", "repo": REPO, "branch": "main", "path": "index.html"}
+        res = self._run([ev])
+        self.assertEqual(res.status, "PASS", res.details["evidence"])
+        d = res.details["evidence"][0]["detail"]
+        self.assertEqual(d["sha"], COMMIT_SHA)
+        self.assertEqual(d["resolved"], "latest")
+        self.assertEqual(d["resolved_path"], "index.html")
+        resolved = res.details["resolved"][0]
+        self.assertEqual(resolved["resolved_commit"], COMMIT_SHA)
+        self.assertEqual(resolved["resolved_path"], "index.html")
+        self.assertEqual(resolved["resolved_from"], "latest")
+        # sha를 생략해도 branch가 있으면 최신 커밋 자동 조회로 통과한다.
+        ev2 = {"type": "commit", "repo": REPO, "branch": "main"}
+        res2 = self._run([ev2])
+        self.assertEqual(res2.status, "PASS")
+        self.assertEqual(res2.details["evidence"][0]["detail"]["sha"], OTHER_SHA)
+
+    def test_commit_latest_with_glob_path_scans_commits_for_match(self):
+        ev = {"type": "commit", "repo": REPO, "branch": "main", "path": "cards/weekly-card-*.png"}
+        res = self._run([ev])
+        self.assertEqual(res.status, "PASS", res.details["evidence"])
+        d = res.details["evidence"][0]["detail"]
+        self.assertEqual(d["sha"], COMMIT_SHA)
+        self.assertEqual(d["resolved_path"], "cards/weekly-card-20261227.png")
+        self.assertEqual(d["scanned_commits"], 2)
+        self.assertEqual(res.details["resolved"][0]["resolved_path"], "cards/weekly-card-20261227.png")
+        self.assertEqual(res.details["resolved"][0]["resolved_commit"], COMMIT_SHA)
+
+    def test_commit_latest_glob_no_match_fails(self):
+        ev = {"type": "commit", "repo": REPO, "branch": "main", "path": "docs/*.md"}
+        res = self._run([ev])
+        self.assertEqual(res.status, "FAIL")
+        problems = res.details["evidence"][0]["problems"]
+        self.assertTrue(any("일치하는 커밋 없음" in p for p in problems), problems)
+
+    def test_commit_sha_head_token_resolves_latest(self):
+        ev = {"type": "commit", "repo": REPO, "branch": "main", "sha": "HEAD", "path": "index.html"}
+        res = self._run([ev])
+        self.assertEqual(res.status, "PASS", res.details["evidence"])
+        self.assertEqual(res.details["evidence"][0]["detail"]["sha"], COMMIT_SHA)
+        res_latest = self._run([{"type": "commit", "repo": REPO, "branch": "main", "sha": "latest"}])
+        self.assertEqual(res_latest.status, "PASS")
+        self.assertEqual(res_latest.details["evidence"][0]["detail"]["sha"], OTHER_SHA)
+
+    def test_workflow_run_branch_and_head_token(self):
+        ev = {"type": "workflow_run", "repo": REPO, "workflow": "pages build and deployment", "branch": "main"}
+        res = self._run([ev])
+        self.assertEqual(res.status, "PASS", res.details["evidence"])
+        self.assertEqual(res.details["evidence"][0]["detail"]["run_id"], 99)
+        resolved = res.details["resolved"][0]
+        self.assertEqual(resolved["resolved_commit"], COMMIT_SHA)
+        self.assertEqual(resolved["resolved_from"], "branch")
+        self.assertEqual(resolved["branch"], "main")
+        ev_head = dict(ev, sha="HEAD")
+        res2 = self._run([ev_head])
+        self.assertEqual(res2.status, "PASS", res2.details["evidence"])
+        self.assertEqual(res2.details["evidence"][0]["detail"]["run_id"], 102)
+        self.assertEqual(res2.details["resolved"][0]["resolved_commit"], OTHER_SHA)
+        self.assertEqual(res2.details["resolved"][0]["resolved_from"], "latest")
+
+    def test_remote_url_network_error_is_reported_not_exception(self):
+        import socket
+
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        r = self._run([{"type": "remote_url", "url": f"http://127.0.0.1:{port}/x"}])
+        self.assertEqual(r.status, "FAIL")
+        ev = r.details["evidence"][0]
+        self.assertEqual(ev["type"], "remote_url")
+        self.assertTrue(any("요청 실패" in p for p in ev["problems"]), ev["problems"])
+        self.assertFalse(any("예외" in p for p in ev["problems"]), ev["problems"])
 
 
 if __name__ == "__main__":

@@ -173,6 +173,81 @@ class TestUrlCheck(unittest.TestCase):
         self.assertIsNone(detect_soft_error("404", "image/png"))
         self.assertIsNotNone(detect_soft_error("", "text/html"))
 
+    def test_retry_on_status_waits_for_fresh_deploy(self):
+        # 배포가 끝나기 전에 첫 요청이 404를 받았을 때, 재시도로 200을 받으면 통과한다.
+        state = {"calls": 0}
+
+        def route(_path):
+            state["calls"] += 1
+            if state["calls"] == 1:
+                return (404, {"Content-Type": "text/html"}, "<html><title>404 Not Found</title></html>")
+            return (200, {"Content-Type": "image/png"}, PNG_BYTES)
+
+        with MockServer({"/cards/new.png": route}) as srv:
+            res = run_url_check(
+                {
+                    "timeout_seconds": 5,
+                    "retries": 2,
+                    "retry_delay_seconds": 0.01,
+                    "retry_on_status": [404],
+                    "urls": [{"url": f"{srv.base_url}/cards/new.png", "min_bytes": 50, "content_type": "image/png"}],
+                }
+            )
+            self.assertEqual(res.status, "PASS", res.details["results"])
+            self.assertEqual(res.details["results"][0]["attempts"], 2)
+            self.assertEqual(res.details["retry_on_status"], [404])
+            self.assertEqual(res.details["retry_delay_seconds"], 0.01)
+
+    def test_without_retry_on_status_404_fails_immediately(self):
+        state = {"calls": 0}
+
+        def route(_path):
+            state["calls"] += 1
+            if state["calls"] == 1:
+                return (404, {"Content-Type": "text/html"}, "<html><title>404 Not Found</title></html>")
+            return (200, {"Content-Type": "image/png"}, PNG_BYTES)
+
+        with MockServer({"/cards/new.png": route}) as srv:
+            res = run_url_check(
+                {
+                    "timeout_seconds": 5,
+                    "retries": 2,
+                    "retry_delay_seconds": 0.01,
+                    "urls": [{"url": f"{srv.base_url}/cards/new.png"}],
+                }
+            )
+            self.assertEqual(res.status, "FAIL")
+            self.assertEqual(state["calls"], 1)
+
+    def test_retry_on_mismatch_waits_for_new_page_content(self):
+        state = {"calls": 0}
+
+        def route(_path):
+            state["calls"] += 1
+            if state["calls"] == 1:
+                return (200, {"Content-Type": "text/html"}, "<html>old card</html>")
+            return (200, {"Content-Type": "text/html"}, "<html>new card cards/weekly-card-20261228.png</html>")
+
+        with MockServer({"/": route}) as srv:
+            res = run_url_check(
+                {
+                    "timeout_seconds": 5,
+                    "retries": 2,
+                    "retry_delay_seconds": 0.01,
+                    "retry_on_mismatch": True,
+                    "urls": [
+                        {
+                            "url": f"{srv.base_url}/",
+                            "content_type": "text/html",
+                            "must_contain": "cards/weekly-card-20261228.png",
+                        }
+                    ],
+                }
+            )
+            self.assertEqual(res.status, "PASS", res.details["results"])
+            self.assertEqual(res.details["results"][0]["attempts"], 2)
+            self.assertTrue(res.details["retry_on_mismatch"])
+
 
 if __name__ == "__main__":
     unittest.main()

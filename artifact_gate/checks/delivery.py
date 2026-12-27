@@ -5,11 +5,88 @@ import json
 import re
 import time
 from datetime import datetime
+from fnmatch import fnmatchcase
 from pathlib import Path
+from urllib.parse import quote
 
 from ..jsonptr import json_pointer_get
 from .httpclient import github_api_get, github_error_message, http_get
 from .result import CheckResult
+
+LATEST_TOKENS = ("head", "latest")
+
+
+def _has_glob(pattern: str) -> bool:
+    return any(ch in pattern for ch in "*?[")
+
+
+def _first_commit_sha(repo: str, branch: str | None, path: str | None):
+    """branch(비우면 저장소 기본 브랜치)의 최신 커밋 sha. path가 있으면 그 경로를 바꾼 최신 커밋."""
+    params = ["per_page=1"]
+    if branch:
+        params.append(f"sha={quote(branch, safe='')}")
+    if path:
+        params.append(f"path={quote(path, safe='/')}")
+    res, data = github_api_get(f"/repos/{repo}/commits?" + "&".join(params))
+    if res.error and res.status is None:
+        return None, f"GitHub API 요청 실패: {res.error}"
+    if res.status != 200 or not isinstance(data, list):
+        msg = github_error_message(data)
+        return None, f"커밋 목록 HTTP {res.status}" + (f" · {msg}" if msg else "")
+    if not data:
+        return None, "해당 브랜치·경로에 커밋 없음" + (f" (path={path})" if path else "")
+    first = data[0] if isinstance(data[0], dict) else {}
+    sha = first.get("sha")
+    if not isinstance(sha, str) or not sha:
+        return None, "커밋 응답에 sha 없음"
+    return sha, None
+
+
+def _resolve_latest_commit(repo: str, branch: str | None, path: str | None, limit: int = 30):
+    """branch의 최신 커밋 중 path(glob 가능)를 바꾼 최신 커밋을 찾는다.
+
+    반환: (sha | None, detail dict, problems list)
+    """
+    detail: dict = {"resolved": "latest"}
+    if branch:
+        detail["branch"] = branch
+    if path and _has_glob(path):
+        params = ["per_page=100"]
+        if branch:
+            params.append(f"sha={quote(branch, safe='')}")
+        res, data = github_api_get(f"/repos/{repo}/commits?" + "&".join(params))
+        if res.error and res.status is None:
+            return None, detail, [f"GitHub API 요청 실패: {res.error}"]
+        if res.status != 200 or not isinstance(data, list):
+            msg = github_error_message(data)
+            return None, detail, [f"커밋 목록 HTTP {res.status}" + (f" · {msg}" if msg else "")]
+        if not data:
+            return None, detail, ["브랜치에 커밋 없음"]
+        scanned = 0
+        for item in data[:limit]:
+            sha = item.get("sha") if isinstance(item, dict) else None
+            if not isinstance(sha, str) or not sha:
+                continue
+            scanned += 1
+            dres, ddata = github_api_get(f"/repos/{repo}/commits/{sha}")
+            if dres.status != 200 or not isinstance(ddata, dict):
+                continue
+            files = [
+                f.get("filename")
+                for f in (ddata.get("files") or [])
+                if isinstance(f, dict) and isinstance(f.get("filename"), str)
+            ]
+            if any(fnmatchcase(fn, path) for fn in files):
+                detail["scanned_commits"] = scanned
+                detail["resolved_path"] = next(fn for fn in files if fnmatchcase(fn, path))
+                return sha, detail, []
+        detail["scanned_commits"] = scanned
+        return None, detail, [f"최근 커밋 {scanned}개에서 path 패턴과 일치하는 커밋 없음: {path}"]
+    sha, err = _first_commit_sha(repo, branch, path if path else None)
+    if err:
+        detail["scanned_commits"] = 0
+        return None, detail, [err]
+    return sha, detail, []
 
 
 def _resolve(path_str: str, root: Path) -> Path:
@@ -37,21 +114,35 @@ def _ev(ev_type: str, ok: bool, summary: str, detail: dict | None = None, proble
 
 def _evidence_commit(ev: dict) -> dict:
     repo = ev["repo"]
-    sha = ev["sha"]
+    requested_sha = ev.get("sha")
     branch = ev.get("branch")
     want_path = ev.get("path")
     msg_needle = ev.get("message_contains")
     problems: list[str] = []
-    detail: dict = {"repo": repo, "sha": sha}
+    detail: dict = {"repo": repo, "sha": requested_sha}
+    sha = requested_sha
+    if sha is None or str(sha).strip().lower() in LATEST_TOKENS:
+        resolved_sha, res_detail, res_problems = _resolve_latest_commit(repo, branch, want_path)
+        detail.update(res_detail)
+        if res_problems or not resolved_sha:
+            return _ev(
+                "commit",
+                False,
+                f"{repo} 최신 커밋 확인 실패",
+                detail,
+                res_problems or ["최신 커밋을 찾지 못함"],
+            )
+        sha = resolved_sha
+        detail["sha"] = sha
     res, data = github_api_get(f"/repos/{repo}/commits/{sha}")
     if res.error and res.status is None:
-        return _ev("commit", False, f"{repo}@{sha[:7]}", detail, [f"GitHub API 요청 실패: {res.error}"])
+        return _ev("commit", False, f"{repo}@{str(sha)[:7]}", detail, [f"GitHub API 요청 실패: {res.error}"])
     if res.status != 200 or not isinstance(data, dict):
         msg = github_error_message(data)
         return _ev(
             "commit",
             False,
-            f"{repo}@{sha[:7]}",
+            f"{repo}@{str(sha)[:7]}",
             detail,
             [f"커밋 조회 HTTP {res.status}" + (f" · {msg}" if msg else "")],
         )
@@ -62,9 +153,14 @@ def _evidence_commit(ev: dict) -> dict:
     date = committer.get("date") or author.get("date")
     message = (commit.get("message") or "").strip()
     first_line = message.splitlines()[0] if message else ""
-    files = [f.get("filename") for f in (data.get("files") or []) if isinstance(f, dict)]
+    files = [f.get("filename") for f in (data.get("files") or []) if isinstance(f, dict) and f.get("filename")]
     detail.update({"sha": full_sha, "date": date, "message": first_line, "files": files[:20]})
-    if want_path and want_path not in files:
+    if want_path:
+        detail["requested_path"] = want_path
+        matched_files = [fn for fn in files if fnmatchcase(fn, want_path)]
+        if matched_files and "resolved_path" not in detail:
+            detail["resolved_path"] = matched_files[0]
+    if want_path and not any(fnmatchcase(fn, want_path) for fn in files):
         if len(files) >= 300:
             problems.append(f"커밋 파일 목록이 300개로 잘려 '{want_path}' 확인 불가")
         else:
@@ -218,11 +314,25 @@ def _evidence_workflow_run(ev: dict) -> dict:
     repo = ev["repo"]
     workflow = ev["workflow"]
     sha = ev.get("sha")
+    branch = ev.get("branch")
     conclusion = ev.get("conclusion", "success")
-    path = f"/repos/{repo}/actions/runs?per_page=100"
-    if sha:
-        path += f"&head_sha={sha}"
-    detail: dict = {"repo": repo, "workflow": workflow, "sha": sha, "conclusion": conclusion}
+    detail: dict = {"repo": repo, "workflow": workflow, "sha": sha, "branch": branch, "conclusion": conclusion}
+    resolved_sha = None
+    if sha and str(sha).strip().lower() in LATEST_TOKENS:
+        # sha: HEAD / latest — branch(없으면 기본 브랜치)의 최신 커밋을 자동 확인한다.
+        tip, err = _first_commit_sha(repo, branch, None)
+        if err:
+            return _ev("workflow_run", False, f"워크플로 {workflow}", detail, [f"최신 커밋 확인 실패: {err}"])
+        resolved_sha = tip
+        detail["resolved_sha"] = tip
+    elif sha:
+        resolved_sha = sha
+    params = ["per_page=100"]
+    if resolved_sha:
+        params.append(f"head_sha={quote(resolved_sha, safe='')}")
+    if branch:
+        params.append(f"branch={quote(branch, safe='')}")
+    path = f"/repos/{repo}/actions/runs?" + "&".join(params)
     res, data = github_api_get(path)
     if res.error and res.status is None:
         return _ev("workflow_run", False, f"워크플로 {workflow}", detail, [f"GitHub API 요청 실패: {res.error}"])
@@ -241,7 +351,7 @@ def _evidence_workflow_run(ev: dict) -> dict:
     if not matches:
         problems = [
             f"워크플로 {workflow!r} {conclusion} 실행 없음"
-            + (f" (head_sha={sha[:7]})" if sha else "")
+            + (f" (head_sha={str(resolved_sha)[:7]})" if resolved_sha else "")
         ]
         return _ev("workflow_run", False, f"워크플로 {workflow!r}", detail, problems)
     chosen = matches[0]
@@ -304,4 +414,35 @@ def run_delivery_check(config: dict, root: Path, root_label: str, now: datetime)
         "failed": failed,
         "evidence": results,
     }
+    resolved = []
+    for idx, (ev, r) in enumerate(zip(config["evidence"], results)):
+        d = r.get("detail") or {}
+        entry = None
+        if ev.get("type") == "commit" and d.get("sha"):
+            entry = {
+                "source": f"delivery.evidence[{idx}]",
+                "type": "commit",
+                "resolved_commit": d.get("sha"),
+                "resolved_from": "latest" if d.get("resolved") == "latest" or str(ev.get("sha") or "").lower() in LATEST_TOKENS or "sha" not in ev else "pinned",
+            }
+            if d.get("branch"):
+                entry["branch"] = d.get("branch")
+            if d.get("requested_path"):
+                entry["path"] = d.get("requested_path")
+            if d.get("resolved_path"):
+                entry["resolved_path"] = d.get("resolved_path")
+        elif ev.get("type") == "workflow_run" and d.get("run_id") is not None:
+            entry = {
+                "source": f"delivery.evidence[{idx}]",
+                "type": "workflow_run",
+                "resolved_commit": d.get("resolved_sha") or d.get("head_sha"),
+                "run_id": d.get("run_id"),
+                "resolved_from": "latest" if d.get("resolved_sha") else ("branch" if d.get("branch") else "latest_success"),
+            }
+            if d.get("branch"):
+                entry["branch"] = d.get("branch")
+        if entry is not None:
+            resolved.append(entry)
+    if resolved:
+        details["resolved"] = resolved
     return CheckResult(status, message, details, duration_ms=int((time.monotonic() - start) * 1000))

@@ -150,7 +150,7 @@ class TestCli(unittest.TestCase):
     def test_version_flag(self):
         proc = _run_cli(["--version"])
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("artifact-gate 1.0.0", proc.stdout)
+        self.assertIn("artifact-gate 1.1.0", proc.stdout)
 
     def test_receipt_generated_at_uses_now_flag_and_fixed_fields(self):
         with temp_dir() as d:

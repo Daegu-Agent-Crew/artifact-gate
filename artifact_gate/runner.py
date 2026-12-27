@@ -12,6 +12,7 @@ from .checks.files import run_files_check
 from .checks.freshness import run_freshness_check
 from .checks.result import CheckResult
 from .checks.url import run_url_check
+from .dynamic import DynamicError, resolve_dynamic
 from .extensions import run_extensions
 from .timeutil import isoformat_seconds
 
@@ -29,26 +30,36 @@ def aggregate_status(statuses) -> str:
 
 
 def run_gate(config: dict, root: Path, root_label: str, now: datetime, registry: dict | None = None) -> dict:
-    """선언과 문맥으로 4칸을 실행하고 receipt dict를 만든다."""
+    """선언과 문맥으로 4칸을 실행하고 receipt dict를 만든다.
+
+    각 칸을 실행하기 전에 그 칸 선언 안의 동적 자리표시자(``{{latest:...}}``,
+    ``{{latest_date:...}}``)를 기준 루트 기준으로 해석한다. 해석 실패는 그 칸 FAIL.
+    """
     started = time.monotonic()
     runners = {
-        "files": lambda: run_files_check(config["checks"]["files"], root, root_label),
-        "url": lambda: run_url_check(config["checks"]["url"]),
-        "freshness": lambda: run_freshness_check(config["checks"]["freshness"], root, root_label, now),
-        "delivery": lambda: run_delivery_check(config["checks"]["delivery"], root, root_label, now),
+        "files": lambda cfg: run_files_check(cfg, root, root_label),
+        "url": lambda cfg: run_url_check(cfg),
+        "freshness": lambda cfg: run_freshness_check(cfg, root, root_label, now),
+        "delivery": lambda cfg: run_delivery_check(cfg, root, root_label, now),
     }
     checks: dict[str, CheckResult] = {}
     checked_at = isoformat_seconds(now)
     for name in CHECK_NAMES:
         t0 = time.monotonic()
+        resolutions: dict = {}
         try:
-            res = runners[name]()
+            resolved_cfg, resolutions = resolve_dynamic(config["checks"][name], root)
+            res = runners[name](resolved_cfg)
+        except DynamicError as exc:
+            res = CheckResult("FAIL", f"동적 값 해석 실패: {exc}", {"error": str(exc)})
         except Exception as exc:  # noqa: BLE001 - 한 칸의 예외가 전체를 깨지 않게 FAIL로 기록
             res = CheckResult(
                 "FAIL",
                 f"검사 실행 중 예외: {type(exc).__name__}: {exc}",
                 {"error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc(limit=5)},
             )
+        if resolutions:
+            res.details = {**(res.details or {}), "dynamic": resolutions}
         res.duration_ms = int((time.monotonic() - t0) * 1000)
         res.checked_at = checked_at
         checks[name] = res

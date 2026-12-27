@@ -57,6 +57,19 @@ def render_text(receipt: dict, receipt_path: str | None = None, summary_md_path:
         check = checks.get(name) or {}
         tag = STATUS_TAG.get(check.get("status"), "[?]")
         lines.append(f"  {tag:<9} {name:<9} — {check.get('message', '')}")
+        dyn = (check.get("details") or {}).get("dynamic") or {}
+        if dyn:
+            lines.append("     동적: " + ", ".join(f"{k} → {v}" for k, v in dyn.items()))
+        for entry in (check.get("details") or {}).get("resolved") or []:
+            parts = []
+            if entry.get("resolved_path"):
+                parts.append(f"path={entry['resolved_path']}")
+            if entry.get("resolved_commit"):
+                parts.append(f"commit={str(entry['resolved_commit'])[:12]}")
+            if entry.get("run_id") is not None:
+                parts.append(f"run={entry['run_id']}")
+            if parts:
+                lines.append(f"     선택: {' · '.join(parts)}")
         if check.get("status") != "PASS":
             probs = collect_problems(name, check)
             if probs:
@@ -120,6 +133,48 @@ def render_markdown(receipt: dict) -> str:
         check = checks.get(name) or {}
         lines.append(f"| {name} ({CHECK_LABELS[name]}) | **{check.get('status')}** | {_md_cell(check.get('message'))} |")
     lines.append("")
+
+    # 동적 값 해석({{latest:...}} / {{latest_date:...}})
+    dyn_rows = []
+    for name in ("files", "url", "freshness", "delivery"):
+        dyn = ((checks.get(name) or {}).get("details") or {}).get("dynamic") or {}
+        for key, value in dyn.items():
+            dyn_rows.append((name, key, value))
+    if dyn_rows:
+        lines.append("## 동적 값 해석")
+        lines.append("")
+        lines.append("| 칸 | 자리표시자 | 해석된 값 |")
+        lines.append("|---|---|---|")
+        for name, key, value in dyn_rows:
+            lines.append(f"| {name} | `{_md_cell(key)}` | `{_md_cell(value)}` |")
+        lines.append("")
+
+    # 실제로 선택된 파일·커밋 (dynamic 탐색 결과의 재현용 기록)
+    res_rows = []
+    for name in ("files", "url", "freshness", "delivery"):
+        for entry in ((checks.get(name) or {}).get("details") or {}).get("resolved") or []:
+            res_rows.append((name, entry))
+    if res_rows:
+        lines.append("## 선택된 파일·커밋 (resolved)")
+        lines.append("")
+        lines.append("| 칸 | 종류 | 패턴·경로 | 선택된 경로 | 선택된 커밋 | 비고 |")
+        lines.append("|---|---|---|---|---|---|")
+        for name, entry in res_rows:
+            pattern = entry.get("pattern") or entry.get("path") or "—"
+            memo_parts = []
+            if entry.get("resolved_from"):
+                memo_parts.append(str(entry.get("resolved_from")))
+            if entry.get("by"):
+                memo_parts.append(f"by={entry.get('by')}")
+            if entry.get("run_id") is not None:
+                memo_parts.append(f"run={entry.get('run_id')}")
+            if entry.get("branch"):
+                memo_parts.append(f"branch={entry.get('branch')}")
+            lines.append(
+                f"| {name} | {_md_cell(entry.get('type') or entry.get('source'))} | `{_md_cell(pattern)}` | "
+                f"`{_md_cell(entry.get('resolved_path') or '—')}` | `{_md_cell(entry.get('resolved_commit') or '—')}` | {_md_cell(', '.join(memo_parts) or '—')} |"
+            )
+        lines.append("")
 
     # 1. files
     files = checks.get("files") or {}

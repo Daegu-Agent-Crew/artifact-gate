@@ -95,20 +95,9 @@ def _as_list(value) -> list[str]:
     return list(value)
 
 
-def _check_single(item: dict, *, timeout: float, retries: int, user_agent: str | None) -> dict:
-    url = item["url"]
-    expect = int(item.get("expect_status", 200))
+def _evaluate(item: dict, res, expect: int, timeout: float) -> list[str]:
+    """HTTP 응답 하나를 URL 항목 규칙으로 판정해 문제 목록을 돌려준다."""
     problems: list[str] = []
-    attempts = 0
-    res = None
-    while True:
-        attempts += 1
-        res = http_get(url, timeout=timeout, user_agent=user_agent)
-        retryable = res.error_kind in ("timeout", "network") or (res.status is not None and res.status >= 500)
-        if retryable and attempts <= retries:
-            continue
-        break
-
     http_status = res.status
     body = res.body
     size = len(body)
@@ -146,12 +135,47 @@ def _check_single(item: dict, *, timeout: float, retries: int, user_agent: str |
                 soft = detect_soft_error(text, content_type)
                 if soft:
                     problems.append(soft)
+    return problems
 
+
+def _check_single(
+    item: dict,
+    *,
+    timeout: float,
+    retries: int,
+    user_agent: str | None,
+    retry_delay_seconds: float = 0.0,
+    retry_on_status: tuple[int, ...] = (),
+    retry_on_mismatch: bool = False,
+) -> dict:
+    url = item["url"]
+    expect = int(item.get("expect_status", 200))
+    problems: list[str] = []
+    attempts = 0
+    res = None
+    while True:
+        attempts += 1
+        res = http_get(url, timeout=timeout, user_agent=user_agent)
+        problems = _evaluate(item, res, expect, timeout)
+        retryable = (
+            res.error_kind in ("timeout", "network")
+            or (res.status is not None and res.status >= 500)
+            or (res.status is not None and res.status in retry_on_status)
+            or (retry_on_mismatch and res.status is not None and bool(problems))
+        )
+        if retryable and attempts <= retries:
+            if retry_delay_seconds > 0:
+                time.sleep(retry_delay_seconds)
+            continue
+        break
+
+    http_status = res.status
+    size = len(res.body)
     result = {
         "url": url,
         "status": "PASS" if not problems else "FAIL",
         "http_status": http_status,
-        "content_type": content_type,
+        "content_type": res.content_type,
         "bytes": size,
         "elapsed_ms": res.elapsed_ms,
         "attempts": attempts,
@@ -167,7 +191,21 @@ def run_url_check(config: dict) -> CheckResult:
     timeout = float(config.get("timeout_seconds", 15))
     retries = int(config.get("retries", 0))
     user_agent = config.get("user_agent")
-    results = [_check_single(item, timeout=timeout, retries=retries, user_agent=user_agent) for item in config["urls"]]
+    retry_delay = float(config.get("retry_delay_seconds", 0) or 0)
+    retry_on_status = tuple(int(s) for s in (config.get("retry_on_status") or []))
+    retry_on_mismatch = bool(config.get("retry_on_mismatch", False))
+    results = [
+        _check_single(
+            item,
+            timeout=timeout,
+            retries=retries,
+            user_agent=user_agent,
+            retry_delay_seconds=retry_delay,
+            retry_on_status=retry_on_status,
+            retry_on_mismatch=retry_on_mismatch,
+        )
+        for item in config["urls"]
+    ]
     total = len(results)
     passed = sum(1 for r in results if r["status"] == "PASS")
     failed = total - passed
@@ -181,6 +219,9 @@ def run_url_check(config: dict) -> CheckResult:
     details = {
         "timeout_seconds": config.get("timeout_seconds", 15),
         "retries": retries,
+        "retry_delay_seconds": retry_delay,
+        "retry_on_status": list(retry_on_status),
+        "retry_on_mismatch": retry_on_mismatch,
         "total": total,
         "passed": passed,
         "failed": failed,

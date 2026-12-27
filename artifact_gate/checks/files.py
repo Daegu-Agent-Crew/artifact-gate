@@ -6,6 +6,7 @@ import hashlib
 import time
 from pathlib import Path
 
+from ..dynamic import latest_match
 from .result import CheckResult
 
 
@@ -82,13 +83,22 @@ def _check_item(item: dict, root: Path) -> dict:
         else:
             paths = sorted(root.glob(pattern))
         paths = [p for p in paths if p.is_file()]
-        matched = [_rel_label(p, root) for p in paths]
+        all_count = len(paths)
+        pick = item.get("pick")
+        by = item.get("by", "name")
+        selected_paths = paths
         if not paths:
             problems.append("패턴과 일치하는 파일 없음")
-        elif len(paths) < min_count:
-            problems.append(f"일치 파일 {len(paths)}개 < 최소 {min_count}개")
+        else:
+            if all_count < min_count:
+                problems.append(f"일치 파일 {all_count}개 < 최소 {min_count}개")
+            if pick == "latest":
+                # pick: latest — 일치 파일 가운데 가장 최신 하나만 검사한다.
+                chosen = latest_match(root, pattern, by)
+                selected_paths = [chosen] if chosen is not None else []
+        matched = [_rel_label(p, root) for p in selected_paths]
         total_bytes = 0
-        for p, label in zip(paths, matched):
+        for p, label in zip(selected_paths, matched):
             try:
                 total_bytes += p.stat().st_size
             except OSError:
@@ -97,16 +107,22 @@ def _check_item(item: dict, root: Path) -> dict:
                 p, min_bytes=min_bytes, max_bytes=max_bytes, must_contain=must_contain, sha256=sha256
             ):
                 problems.append(f"{label}: {prob}")
-        return {
+        result = {
             "path": pattern,
             "glob": True,
             "status": "PASS" if not problems else "FAIL",
             "min_count": min_count,
-            "matched_count": len(paths),
+            "matched_count": all_count,
             "matched": matched,
             "bytes": total_bytes,
             "problems": problems,
         }
+        if pick:
+            result["pick"] = pick
+            result["by"] = by
+            if len(matched) == 1:
+                result["resolved_path"] = matched[0]
+        return result
 
     p = _resolve(pattern, root)
     size = None
@@ -154,6 +170,17 @@ def run_files_check(config: dict, root: Path, root_label: str) -> CheckResult:
         status = "FAIL"
         first = next(r for r in item_results if r["status"] != "PASS")
         message = f"{passed}/{total} 항목 통과 · 실패: {first['path']}"
+    resolved = []
+    for idx, r in enumerate(item_results):
+        if r.get("resolved_path"):
+            resolved.append(
+                {
+                    "source": f"files.items[{idx}]",
+                    "pattern": r["path"],
+                    "by": r.get("by"),
+                    "resolved_path": r["resolved_path"],
+                }
+            )
     details = {
         "root": root_label,
         "total": total,
@@ -163,4 +190,6 @@ def run_files_check(config: dict, root: Path, root_label: str) -> CheckResult:
         "total_bytes": total_bytes,
         "items": item_results,
     }
+    if resolved:
+        details["resolved"] = resolved
     return CheckResult(status, message, details, duration_ms=int((time.monotonic() - start) * 1000))

@@ -8,7 +8,7 @@ receipt.json ``schema_version: "1.0"`` 고정 스키마(필수 4칸 검사 + ``e
     python3 -m artifact_gate check examples/agent-weekly-card.artifact.yaml --root <체크아웃>
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 ARTIFACT_SCHEMA_VERSION = "1.0"
 RECEIPT_SCHEMA_VERSION = "1.0"
 
