@@ -1,0 +1,107 @@
+name: artifact-gate
+
+# 재사용 워크플로(workflow_call) — 호출 저장소의 제작물을 artifact-gate 4칸으로 검수한다.
+# 호출 예 (호출 저장소의 .github/workflows/artifact-gate.yml):
+#
+#   name: artifact-gate
+#   on: [pull_request, push, workflow_dispatch]
+#   permissions:
+#     contents: read
+#   jobs:
+#     gate:
+#       uses: Daegu-Agent-Crew/artifact-gate/.github/workflows/artifact-gate.yml@main
+#       with:
+#         artifact_path: artifact.yaml
+#
+# 공개 저장소라 호출에 토큰이 필요 없고, artifact-gate는 호출 저장소의 작업 트리에서
+# 표준 라이브러리만으로 실행된다(python3 -m artifact_gate check).
+
+on:
+  workflow_call:
+    inputs:
+      artifact_path:
+        description: "검수 선언 파일 경로 (호출 저장소 루트 기준, 예: artifact.yaml)"
+        required: false
+        type: string
+        default: "artifact.yaml"
+      upload_artifact:
+        description: "receipt.json과 summary.md를 Actions 아티팩트로 업로드할지"
+        required: false
+        type: boolean
+        default: true
+      fetch_depth:
+        description: "호출 저장소 체크아웃 깊이 (freshness의 git_commit_time 소스는 0 권장, 큰 저장소는 1)"
+        required: false
+        type: number
+        default: 0
+      sparse_checkout:
+        description: "호출 저장소 sparse-checkout 디렉터리 목록(줄바꿈 구분, 비우면 전체 체크아웃)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  artifact-gate:
+    name: artifact-gate check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout caller repository
+        uses: actions/checkout@v4
+        with:
+          path: target
+          fetch-depth: ${{ inputs.fetch_depth }}
+          sparse-checkout: ${{ inputs.sparse_checkout }}
+          sparse-checkout-cone-mode: true
+          persist-credentials: false
+
+      - name: Checkout artifact-gate (public, no token needed)
+        uses: actions/checkout@v4
+        with:
+          repository: Daegu-Agent-Crew/artifact-gate
+          path: .artifact-gate
+          persist-credentials: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run artifact-gate check
+        id: gate
+        working-directory: target
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.artifact-gate
+          # 호출 저장소 API 조회(commit·workflow_run 증거)용 — contents: read 최소 권한 토큰.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          python3 -m artifact_gate check "${{ inputs.artifact_path }}" \
+            --root . \
+            --out "${{ github.workspace }}/receipt.json" \
+            --summary-md "${{ github.workspace }}/summary.md"
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          if [ -f "${{ github.workspace }}/summary.md" ]; then
+            {
+              echo "## 🛡️ artifact-gate — \`${{ inputs.artifact_path }}\`"
+              echo
+              cat "${{ github.workspace }}/summary.md"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "artifact-gate가 summary.md를 만들지 못했습니다(선언 파일 경로·문법 확인 필요)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $code
+
+      - name: Upload receipt and summary
+        if: ${{ always() && inputs.upload_artifact }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifact-gate-receipt
+          path: |
+            receipt.json
+            summary.md
+          if-no-files-found: warn
+          retention-days: 14
