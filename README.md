@@ -5,6 +5,7 @@
 
 - 정식 1판(고정 규격): `schema_version: "1.0"` · 필수 4칸(`files` · `url` · `freshness` · `delivery`) + `extensions` 확장 슬롯
 - v1.1.0: **날짜·커밋 SHA 하드코딩 없이 '지금 최신'을 자동 선택**(glob + `pick: latest`, `{{latest:...}}` 자리표시자, 최신 커밋 자동 확인) — 기존 고정 경로/SHA 선언은 그대로 동작합니다.
+- v1.1.1: **재사용 워크플로가 검사기(artifact-gate) 자체 체크아웃을 호출에 쓰인 커밋으로 고정** — 호출자가 `@v1.1.1`·`@<commit-sha>`로 부르면 실행 코드도 정확히 그 커밋을 받습니다(기본 브랜치 `main`을 따라가지 않음).
 - 종료 코드: `PASS` → `0`, `FAIL` → `1` (CI 차단용), 입력 오류 → `2` (`WARN`은 0)
 - 스키마: [`schemas/artifact.schema.json`](schemas/artifact.schema.json) · [`schemas/receipt.schema.json`](schemas/receipt.schema.json) · 상세 문서 [`docs/schema-v1.md`](docs/schema-v1.md)
 
@@ -182,7 +183,8 @@ jobs:
   - `upload_artifact`(기본 `true`) — `receipt.json`·`summary.md`를 `artifact-gate-receipt` 아티팩트로 업로드(14일 보관)
   - `fetch_depth`(기본 `0`) — `freshness.git_commit_time` 소스가 과거 커밋을 읽으려면 전체 이력이 필요합니다. 큰 저장소는 `1`로 줄이세요.
   - `sparse_checkout`(기본 빈 값) — 줄바꿈 구분 디렉터리 목록(cone 모드, 루트 파일은 항상 포함). 비우면 전체 체크아웃.
-- 동작: 호출 저장소 + 이 저장소(공개, 토큰 불필요)를 체크아웃 → `python3 -m artifact_gate check "$artifact_path" --root . --out receipt.json --summary-md summary.md` → `summary.md`를 GitHub Step Summary에 출력 → `receipt.json`·`summary.md` 업로드 → 종료 코드로 PASS(0)/FAIL(1) 판정.
+  - `gate_ref`(기본 빈 값) — 검사기(이 저장소) 체크아웃 ref·커밋을 직접 지정합니다. 비우면 이 재사용 워크플로가 실제 실행된 커밋(`job.workflow_sha`, 없으면 `job.workflow_ref`의 `@` 뒤)으로 고정됩니다. 어느 것도 없으면 기본 브랜치로 받지 않고 실패합니다(fail-closed).
+- 동작: 호출 저장소 + 이 저장소(공개, 토큰 불필요, 호출 커밋으로 고정 체크아웃)를 체크아웃 → `python3 -m artifact_gate check "$artifact_path" --root . --out receipt.json --summary-md summary.md` → `summary.md`를 GitHub Step Summary에 출력(검사기 체크아웃 커밋`·`ref`·`source` 첫 줄) → `receipt.json`·`summary.md` 업로드 → 종료 코드로 PASS(0)/FAIL(1) 판정.
 - 자체 CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)이 `push`(main)·`pull_request`에서 Python 3.11·3.12로 `python3 -m unittest discover -s tests -t . -v`를 실행합니다.
 - 참조: 선언(`artifact.yaml`)에 날짜·커밋 sha를 고정하지 않고 위 동적 선택을 쓰면 발행기(카드·뉴스 수집)가 돌 때마다 선언을 고칠 필요가 없습니다. 다만 발행기가 실제로 돌지 않으면 신선도·전달 검사가 정직하게 FAIL합니다. 같은 push가 띄운 배포가 끝나기 전에 검수하면 `url`은 `retry_delay_seconds`·`retry_on_status`·`retry_on_mismatch`로 잠깐 기다립니다(기본값 0 = 재시도 안 함).
 
@@ -190,11 +192,12 @@ jobs:
 
 ```bash
 python3 -m unittest discover -s tests -t . -v
-# Ran 112 tests ... OK (2026-12-28)
+# Ran 124 tests ... OK (2026-12-28)
 ```
 
 - 4칸 각각 통과/실패, 0바이트 파일, 소프트 404(제목·한국어·빈 본문·JSON 오류)와 오탐 방지(긴 문서·숫자·SPA 셸·SVG), 타임아웃·연결 거부, 신선도 초과·미래 시각, 전달 누락·미머지 PR·워크플로 실패, `extensions` 슬롯 호환성(미구현 SKIPPED·플러그인 실패/예외가 v1 판정 불변), receipt/artifact JSON Schema 적합성, 종료 코드 0/1/2를 검증합니다.
 - 동적 선택: `{{latest:...}}`/`{{latest_date:...}}` 해석·문법 검증, 최신 선택(`name`/`mtime`/`git_commit_time`), `files`·`freshness`의 `pick: latest`, 최신 커밋 자동 확인(`commit`/`workflow_run`)과 `details.resolved`의 `resolved_path`·`resolved_commit` 기록, `github_commit_time`, URL 재시도(`retry_on_status`/`retry_on_mismatch`)를 검증합니다.
+- 워크플로 고정: `artifact-gate.yml`의 ref 해석 스텝을 bash로 실제 실행해 `gate_ref` 입력 > `job.workflow_sha` > `job.workflow_ref`(`@` 뒤) 순선위와 fail-closed, 체크아웃 스텝의 `ref:` 연결을 검증합니다(12건).
 - 외부 네트워크 없이 로컬 목 HTTP 서버로만 돌아갑니다.
 
 ## 구조
@@ -211,7 +214,7 @@ schemas/                artifact.schema.json · receipt.schema.json
 docs/schema-v1.md       스키마·플러그인 계약 문서
 examples/               실제 제작물 2종 동적 선언 + 재현 안내
 samples/                v1.0 첫 시범 검수(2026-12-27) 영수증·요약
-tests/                  unittest 112건 + 경량 JSON Schema 검증기
+tests/                  unittest 124건 + 경량 JSON Schema 검증기
 .github/workflows/      ci.yml(자체 테스트 CI) · artifact-gate.yml(workflow_call 재사용 워크플로)
 ```
 
