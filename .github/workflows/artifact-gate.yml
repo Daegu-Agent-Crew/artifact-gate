@@ -59,7 +59,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout caller repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: target
           fetch-depth: ${{ inputs.fetch_depth }}
@@ -113,7 +113,7 @@ jobs:
           echo "artifact-gate checkout ref: $ref (source: $source)"
 
       - name: Checkout artifact-gate (public, no token needed)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Daegu-Agent-Crew/artifact-gate
           ref: ${{ steps.gate-ref.outputs.ref }}
@@ -126,7 +126,7 @@ jobs:
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -160,7 +160,7 @@ jobs:
 
       - name: Upload receipt and summary
         if: ${{ always() && inputs.upload_artifact }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: artifact-gate-receipt
           path: |
